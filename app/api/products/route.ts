@@ -1,17 +1,21 @@
 import { requireAuth } from '@/lib/api/auth';
 import { jsonError, ok } from '@/lib/api/errors';
 import { getStore } from '@/lib/store';
+import { deliveryForWeight } from '@/lib/domain/weightDelivery';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    await requireAuth(req);
+    const auth = await requireAuth(req);
     const url = new URL(req.url);
     const q = (url.searchParams.get('q') ?? '').trim();
     const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit') ?? '20')));
     const offset = Math.max(0, Number(url.searchParams.get('offset') ?? '0'));
     const store = getStore();
+    // Dostava se u listi računa odmah, da se uz cijenu vidi i njen iznos (R34).
+    const settings = await store.getSettings(auth.userId);
+    const calculator = settings.calculator;
 
     if (q) {
       const matches = await store.searchProductsWithAdditional(q, limit);
@@ -21,6 +25,7 @@ export async function GET(req: Request) {
           additionalFields: m.additional?.fields ?? [],
           weightKg: m.additional?.weightKg ?? null,
           dimensionsCm: m.additional?.dimensionsCm ?? null,
+          delivery: deliveryForWeight(m.additional?.weightKg, calculator),
         })),
         // Only the matches are meaningful here; the full catalogue size would
         // make the list render every product as if it matched.
@@ -36,6 +41,8 @@ export async function GET(req: Request) {
         ...product,
         weightKg: extras[index]?.weightKg ?? null,
         dimensionsCm: extras[index]?.dimensionsCm ?? null,
+        delivery: deliveryForWeight(extras[index]?.weightKg, calculator),
+        gigahubOnly: Boolean((extras[index] as { gigahub?: unknown } | null)?.gigahub),
       })),
       total,
       offset,

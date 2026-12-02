@@ -38,9 +38,19 @@ function parseDecimal(raw: string): number | null {
 type Row = AdditionalProductField & { tempId: string };
 
 /** Lista proizvoda dolazi sa težinom i dimenzijama, da se odmah vidi šta nedostaje. */
+type DeliveryInfo = {
+  billableWeightKg: number;
+  upToKg: number;
+  amount: number;
+  currency: string;
+  usedFallback: boolean;
+};
+
 type ProductRow = Product & {
   weightKg?: number | null;
   dimensionsCm?: { lengthCm: number | null; widthCm: number | null; heightCm: number | null } | null;
+  delivery?: DeliveryInfo | null;
+  gigahubOnly?: boolean;
 };
 
 const hasWeightValue = (value: number | null | undefined): boolean =>
@@ -221,6 +231,11 @@ export default function ProductsPage() {
                       </span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-muted-foreground">
                         {product.sku ? <span className="font-mono">{product.sku}</span> : <span>bez SKU</span>}
+                        {hasWeightValue((product as ProductRow).weightKg) ? (
+                          <span>· {(product as ProductRow).weightKg} kg</span>
+                        ) : (product as ProductRow).delivery ? (
+                          <span>· težina nije unesena (računa se {(product as ProductRow).delivery!.billableWeightKg} kg)</span>
+                        ) : null}
                         {product.brand ? <span>· {product.brand}</span> : null}
                         {product.category ? <span>· {product.category}</span> : null}
                       </span>
@@ -230,6 +245,11 @@ export default function ProductsPage() {
                       <span className="block text-[13px] font-semibold tabular-nums">
                         {formatMoney(product.price)}
                       </span>
+                      {(product as ProductRow).delivery ? (
+                        <span className="block text-[11px] text-muted-foreground tabular-nums">
+                          dostava {formatMoney((product as ProductRow).delivery!.amount)}
+                        </span>
+                      ) : null}
                       {product.compareAtPrice && product.price && product.compareAtPrice > product.price ? (
                         <span className="block text-[11px] text-muted-foreground line-through tabular-nums">
                           {formatMoney(product.compareAtPrice)}
@@ -310,6 +330,21 @@ function ProductDetailDialog({
   const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [updatedAt, setUpdatedAt] = React.useState<string | null>(null);
+  const [updatedBy, setUpdatedBy] = React.useState<string | null>(null);
+  /** GigaHub podaci: MPC, dolasci, rezervacije, fiskalna sifra. */
+  const [gigaMeta, setGigaMeta] = React.useState<{
+    mpc?: number | null;
+    fiscalCode?: string | null;
+    incoming?: string | null;
+    reservations?: { offers?: number | null; orders?: number | null; shipments?: number | null } | null;
+    updatedAt?: string | null;
+  } | null>(null);
+  /** Specifikacije preuzete iz GigaHuba (samo za citanje). */
+  const [gigaSpecs, setGigaSpecs] = React.useState<{ fieldName: string; value: string }[]>([]);
+  /** Tarife iz Postavki — da se iznos dostave vidi odmah, i prije čuvanja. */
+  const [tiers, setTiers] = React.useState<{ upToKg: number; amount: number; enabled: boolean }[]>([]);
+  const [fallbackKg, setFallbackKg] = React.useState<number | null>(null);
+  const [currency, setCurrency] = React.useState('KM');
   /** Snapshot of what is stored, so clearing a value is also a valid save. */
   const [savedSnapshot, setSavedSnapshot] = React.useState('');
 
@@ -324,8 +359,48 @@ function ProductDetailDialog({
     dims,
     fields: rows.filter((r) => r.fieldName.trim() && r.value.trim()).map((r) => [r.fieldName.trim(), r.value.trim()]),
   });
+  /** Dostava koja ispada iz trenutno upisane tezine (prije cuvanja). */
+  const deliveryPreview = React.useMemo(() => {
+    const own = weightKg !== null && Number.isFinite(weightKg) && weightKg > 0 ? weightKg : null;
+    const billable = own ?? (typeof fallbackKg === 'number' && fallbackKg > 0 ? fallbackKg : null);
+    if (billable === null) return null;
+    const active = tiers.filter((tier) => tier.enabled).slice().sort((a, b) => a.upToKg - b.upToKg);
+    if (!active.length) return null;
+    const tier = active.find((entry) => billable <= entry.upToKg) ?? active[active.length - 1]!;
+    return {
+      billableWeightKg: Math.round(billable * 100) / 100,
+      upToKg: tier.upToKg,
+      amount: tier.amount,
+      currency,
+      usedFallback: own === null,
+    };
+  }, [weightKg, tiers, fallbackKg, currency]);
+
   const dirty = currentSnapshot !== savedSnapshot;
   const canSave = hasWeight || hasDims || hasCustomField || dirty;
+
+  React.useEffect(() => {
+    if (!productId) return;
+    void (async () => {
+      try {
+        const data = await apiFetch<{
+          settings: {
+            calculator: {
+              currency: string;
+              fallbackWeightKg?: number | null;
+              weightTiers: { upToKg: number; amount: number; enabled: boolean }[];
+            };
+          };
+        }>('/api/settings');
+        const calc = data.settings.calculator;
+        setTiers(calc.weightTiers ?? []);
+        setFallbackKg(calc.fallbackWeightKg ?? null);
+        setCurrency(calc.currency || 'KM');
+      } catch {
+        // Bez tarifa dijalog i dalje radi — samo ne pokazuje iznos dostave.
+      }
+    })();
+  }, [productId]);
 
   React.useEffect(() => {
     if (!productId) {
@@ -342,7 +417,9 @@ function ProductDetailDialog({
         if (cancelled) return;
         setProduct(data.product);
         setRows(
-          (data.additional?.fields ?? []).map((f) => ({ ...f, tempId: Math.random().toString(36).slice(2) })),
+          (data.additional?.fields ?? [])
+            .filter((f) => f.note !== 'gigahub')
+            .map((f) => ({ ...f, tempId: Math.random().toString(36).slice(2) })),
         );
         setWeightKg(data.additional?.weightKg ?? null);
         setDims({
@@ -351,6 +428,14 @@ function ProductDetailDialog({
           heightCm: data.additional?.dimensionsCm?.heightCm ?? null,
         });
         setUpdatedAt(data.additional?.updatedAt ?? null);
+        setUpdatedBy((data.additional as { updatedBy?: string | null } | null)?.updatedBy ?? null);
+        const meta = (data.additional as { gigahub?: typeof gigaMeta } | null)?.gigahub ?? null;
+        setGigaMeta(meta);
+        setGigaSpecs(
+          (data.additional?.fields ?? [])
+            .filter((f) => f.note === 'gigahub')
+            .map((f) => ({ fieldName: f.fieldName, value: f.value })),
+        );
         setSavedSnapshot(
           JSON.stringify({
             weightKg: data.additional?.weightKg ?? null,
@@ -441,7 +526,7 @@ function ProductDetailDialog({
                 {hasWeightValue(weightKg) ? (
                   <Badge tone="blue">{weightKg} kg</Badge>
                 ) : (
-                  <Badge tone="red">bez težine — dostava se ne računa</Badge>
+                  <Badge tone="amber">težina nije unesena — koristi se {fallbackKg ?? 1} kg</Badge>
                 )}
                 {hasDimensionsValue(dims) ? (
                   <Badge tone="blue">{dimensionsLabel(dims)}</Badge>
@@ -454,6 +539,37 @@ function ProductDetailDialog({
                     {formatMoney(product.compareAtPrice)}
                   </span>
                 ) : null}
+              </div>
+
+              {/* Jasno razdvojeno: šta kupac plaća i kako se dostava računa. */}
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className="rounded-lg border bg-surface/60 px-3 py-2">
+                  <p className="text-[10.5px] uppercase tracking-[0.08em] text-muted-foreground">Cijena proizvoda</p>
+                  <p className="text-[15px] font-semibold tabular-nums">{formatMoney(product.price)}</p>
+                  <p className="text-[10.5px] text-muted-foreground">bez dostave</p>
+                </div>
+                <div className="rounded-lg border bg-surface/60 px-3 py-2">
+                  <p className="text-[10.5px] uppercase tracking-[0.08em] text-muted-foreground">Dostava po težini</p>
+                  <p className="text-[15px] font-semibold tabular-nums">
+                    {deliveryPreview ? formatMoney(deliveryPreview.amount) : '________ KM'}
+                  </p>
+                  <p className="text-[10.5px] text-muted-foreground">
+                    {deliveryPreview
+                      ? `tarifa do ${deliveryPreview.upToKg} kg${
+                          deliveryPreview.usedFallback ? ' · težina nije unesena, koristi se podrazumijevana' : ''
+                        }`
+                      : 'težina nije unesena — dostava ostaje prazna'}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-primary/25 bg-primary/[0.05] px-3 py-2">
+                  <p className="text-[10.5px] uppercase tracking-[0.08em] text-muted-foreground">Ukupno za kupca</p>
+                  <p className="text-[15px] font-semibold tabular-nums">
+                    {deliveryPreview && typeof product.price === 'number'
+                      ? formatMoney(product.price + deliveryPreview.amount)
+                      : '________ KM'}
+                  </p>
+                  <p className="text-[10.5px] text-muted-foreground">proizvod + dostava</p>
+                </div>
               </div>
 
               {product.images?.length ? (
@@ -537,6 +653,53 @@ function ProductDetailDialog({
                 </Link>
               </section>
 
+              {gigaSpecs.length || gigaMeta ? (
+                <section>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    <Lock className="h-3 w-3" /> Iz GigaHuba (preuzeto automatski)
+                  </h3>
+                  <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+                    {gigaMeta?.fiscalCode ? (
+                      <div className="rounded-lg border bg-surface/60 px-2.5 py-1.5">
+                        <dt className="text-[11px] text-muted-foreground">Šifra u kasi (fiskalna)</dt>
+                        <dd className="font-mono text-[12.5px]">{gigaMeta.fiscalCode}</dd>
+                      </div>
+                    ) : null}
+                    {typeof gigaMeta?.mpc === 'number' ? (
+                      <div className="rounded-lg border bg-surface/60 px-2.5 py-1.5">
+                        <dt className="text-[11px] text-muted-foreground">MPC na GigaHubu</dt>
+                        <dd className="text-[12.5px]">{formatMoney(gigaMeta.mpc)}</dd>
+                      </div>
+                    ) : null}
+                    {gigaMeta?.incoming ? (
+                      <div className="rounded-lg border bg-surface/60 px-2.5 py-1.5">
+                        <dt className="text-[11px] text-muted-foreground">Dolasci (nabavka)</dt>
+                        <dd className="text-[12.5px]">{gigaMeta.incoming}</dd>
+                      </div>
+                    ) : null}
+                    {gigaMeta?.reservations ? (
+                      <div className="rounded-lg border bg-surface/60 px-2.5 py-1.5">
+                        <dt className="text-[11px] text-muted-foreground">Rezervacije (ponude / narudžbe / pošiljke)</dt>
+                        <dd className="text-[12.5px] tabular-nums">
+                          {gigaMeta.reservations.offers ?? 0} / {gigaMeta.reservations.orders ?? 0} /{' '}
+                          {gigaMeta.reservations.shipments ?? 0}
+                        </dd>
+                      </div>
+                    ) : null}
+                    {gigaSpecs.map((spec) => (
+                      <div key={spec.fieldName} className="rounded-lg border bg-surface/60 px-2.5 py-1.5">
+                        <dt className="text-[11px] text-muted-foreground">{spec.fieldName}</dt>
+                        <dd className="text-[12.5px]">{spec.value}</dd>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-[10.5px] text-muted-foreground">
+                    Stanje na stanju se čita iz GigaHuba (R31): 0 ili 1 komad = trenutno nemamo. Ovi podaci se
+                    osvježavaju komandom <span className="font-mono">npm run gigahub:sync</span>.
+                  </p>
+                </section>
+              ) : null}
+
               <section>
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div>
@@ -562,6 +725,28 @@ function ProductDetailDialog({
                       Zadnja izmjena: {formatDate(updatedAt)} · {relativeTime(updatedAt)}
                     </p>
                   ) : null}
+                  {/* Odmah se vidi odakle je težina i koliko dostava ispada iz nje. */}
+                  <p className="mt-1 text-[11.5px]">
+                    {hasWeight ? (
+                      <>
+                        Težina: <span className="font-semibold">{weightKg} kg</span>{' '}
+                        <span className="text-muted-foreground">
+                          ({updatedBy === 'gigahub-sync' ? 'preuzeto iz GigaHuba' : 'uneseno ručno'})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-danger">Težina nije unesena</span>
+                    )}
+                    {deliveryPreview ? (
+                      <>
+                        {' → '}tarifa <span className="font-semibold">do {deliveryPreview.upToKg} kg</span> ={' '}
+                        <span className="font-semibold">{formatMoney(deliveryPreview.amount)}</span> dostave
+                      </>
+                    ) : (
+                      <> {' → '}dostava se ne može izračunati</>
+                    )}
+                  </p>
+
                   <div className="mt-2 grid gap-2 sm:grid-cols-4">
                     <Field label="Težina (kg)">
                       <Input
