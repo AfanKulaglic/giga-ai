@@ -806,8 +806,8 @@ export function ProductDetailDialog({
 
       {siblings.length ? (
         <div className="rounded-lg border p-2">
-          <SectionTitle>Isti proizvod u drugoj dimenziji ili boji (cijene u KM)</SectionTitle>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
+          <SectionTitle>Isti proizvod u drugoj dimenziji ili boji</SectionTitle>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
             {siblings.map((variant) => {
               const total =
                 typeof variant.price === 'number' && variant.delivery ? variant.price + variant.delivery.amount : null;
@@ -815,36 +815,62 @@ export function ProductDetailDialog({
                 variant.dimensionsCm &&
                 [variant.dimensionsCm.lengthCm, variant.dimensionsCm.widthCm, variant.dimensionsCm.heightCm]
                   .filter((value): value is number => typeof value === 'number' && value > 0)
-                  .join('×');
+                  .join(' × ');
               return (
                 <button
                   key={variant.id}
                   onClick={() => onOpenProduct?.(variant.id)}
-                  className="flex items-center gap-1.5 rounded-md border bg-surface/50 p-1.5 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.05]"
+                  className="rounded-md border bg-surface/50 p-1.5 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.05]"
                   title={variant.name}
                 >
-                  <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded border bg-background">
-                    {variant.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={variant.image} alt="" className="h-full w-full object-cover" loading="lazy" />
-                    ) : (
-                      <ImageOff className="h-3 w-3 text-muted-foreground" />
-                    )}
+                  <span className="flex items-center gap-1.5">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded border bg-background">
+                      {variant.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={variant.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      ) : (
+                        <ImageOff className="h-3 w-3 text-muted-foreground" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[11px] font-semibold leading-tight">{variant.sizeLabel}</span>
+                      <span
+                        className={
+                          'block text-[9px] font-medium leading-tight ' +
+                          (variant.inStock ? 'text-[hsl(var(--success,142_60%_45%))]' : 'text-danger')
+                        }
+                      >
+                        {variant.inStock ? 'na stanju' : 'nije na stanju'}
+                      </span>
+                    </span>
                   </span>
-                  <span className="min-w-0 flex-1 leading-[1.25]">
-                    <span className="block truncate text-[10.5px] font-semibold">
-                      {variant.sizeLabel}
-                      {variant.inStock ? '' : ' · nema'}
+
+                  {/* Jasno razdvojeno: naziv podatka lijevo, vrijednost desno. */}
+                  <span className="mt-1 block space-y-[1px] text-[9.5px] leading-[1.3]">
+                    <span className="flex items-baseline justify-between gap-1">
+                      <span className="text-muted-foreground">Cijena</span>
+                      <span className="font-semibold tabular-nums">{formatMoney(variant.price)}</span>
                     </span>
-                    <span className="block truncate text-[9.5px] tabular-nums">
-                      {formatMoney(variant.price)}
-                      {variant.delivery ? ` + ${formatMoney(variant.delivery.amount)}` : ''}
+                    <span className="flex items-baseline justify-between gap-1">
+                      <span className="text-muted-foreground">Dostava</span>
+                      <span className="tabular-nums">
+                        {variant.delivery ? formatMoney(variant.delivery.amount) : '________ KM'}
+                      </span>
                     </span>
-                    <span className="block truncate text-[9.5px] tabular-nums text-muted-foreground">
-                      {total !== null ? `= ${formatMoney(total)}` : 'dostava ?'}
-                      {variant.weightKg ? ` · ${variant.weightKg} kg` : ''}
+                    <span className="flex items-baseline justify-between gap-1">
+                      <span className="text-muted-foreground">Ukupno</span>
+                      <span className="font-semibold tabular-nums">
+                        {total !== null ? formatMoney(total) : '________ KM'}
+                      </span>
                     </span>
-                    {dims ? <span className="block truncate text-[9px] text-muted-foreground">{dims} cm</span> : null}
+                    <span className="flex items-baseline justify-between gap-1">
+                      <span className="text-muted-foreground">Težina</span>
+                      <span className="tabular-nums">{variant.weightKg ? variant.weightKg + ' kg' : '—'}</span>
+                    </span>
+                    <span className="flex items-baseline justify-between gap-1">
+                      <span className="text-muted-foreground">Dimenzije</span>
+                      <span className="tabular-nums">{dims ? dims + ' cm' : '—'}</span>
+                    </span>
                   </span>
                 </button>
               );
