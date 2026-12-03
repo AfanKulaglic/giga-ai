@@ -60,6 +60,8 @@ export default function ProductsPage() {
   const [sort, setSort] = React.useState('views');
   const [then, setThen] = React.useState('');
   const [inStockOnly, setInStockOnly] = React.useState(false);
+  const [minPrice, setMinPrice] = React.useState('');
+  const [maxPrice, setMaxPrice] = React.useState('');
 
   const [items, setItems] = React.useState<ProductRow[]>([]);
   const [total, setTotal] = React.useState(0);
@@ -98,9 +100,13 @@ export default function ProductsPage() {
       if (category) params.set('category', category);
       if (then) params.set('then', then);
       if (inStockOnly) params.set('inStock', '1');
+      const from = minPrice.replace(',', '.').trim();
+      const to = maxPrice.replace(',', '.').trim();
+      if (from && Number(from) > 0) params.set('minPrice', from);
+      if (to && Number(to) > 0) params.set('maxPrice', to);
       return `/api/products?${params.toString()}`;
     },
-    [debounced, category, then, inStockOnly, sort],
+    [debounced, category, then, inStockOnly, sort, minPrice, maxPrice],
   );
 
   // Prva stranica (i svaka promjena filtera) — uvijek od nule.
@@ -164,7 +170,13 @@ export default function ProductsPage() {
     void apiFetch(`/api/products/${id}/view`, { method: 'POST' }).catch(() => {});
   }, []);
 
-  const activeFilters = [debounced, category, inStockOnly ? 'samo na stanju' : ''].filter(Boolean).length;
+  const priceFilter = minPrice.trim() || maxPrice.trim();
+  const priceLabel = priceFilter
+    ? `${minPrice.trim() ? `od ${minPrice.trim()}` : ''}${minPrice.trim() && maxPrice.trim() ? ' ' : ''}${
+        maxPrice.trim() ? `do ${maxPrice.trim()}` : ''
+      } KM`
+    : '';
+  const activeFilters = [debounced, category, inStockOnly ? 'samo na stanju' : '', priceLabel].filter(Boolean).length;
 
   return (
     <div className="mx-auto w-full max-w-[1600px] px-3 py-4 sm:px-5">
@@ -184,6 +196,8 @@ export default function ProductsPage() {
               setQuery('');
               setCategory('');
               setInStockOnly(false);
+              setMinPrice('');
+              setMaxPrice('');
             }}
           >
             <X className="h-3.5 w-3.5" /> Očisti filtere ({activeFilters})
@@ -244,6 +258,40 @@ export default function ProductsPage() {
           className="w-[172px] shrink-0"
         />
 
+        <div className="flex h-9 shrink-0 items-center gap-1 rounded-lg border bg-background pl-2 pr-1.5">
+          <span className="text-[11px] font-medium text-muted-foreground">Cijena</span>
+          <input
+            inputMode="decimal"
+            value={minPrice}
+            onChange={(event) => setMinPrice(event.target.value)}
+            placeholder="od"
+            aria-label="Cijena od (KM)"
+            className="w-[52px] rounded border-0 bg-transparent px-1 py-0.5 text-[12px] tabular-nums outline-none placeholder:text-muted-foreground/70 focus:bg-muted/50"
+          />
+          <span className="text-[10.5px] text-muted-foreground">–</span>
+          <input
+            inputMode="decimal"
+            value={maxPrice}
+            onChange={(event) => setMaxPrice(event.target.value)}
+            placeholder="do"
+            aria-label="Cijena do (KM)"
+            className="w-[52px] rounded border-0 bg-transparent px-1 py-0.5 text-[12px] tabular-nums outline-none placeholder:text-muted-foreground/70 focus:bg-muted/50"
+          />
+          <span className="text-[10.5px] text-muted-foreground">KM</span>
+          {priceFilter ? (
+            <button
+              onClick={() => {
+                setMinPrice('');
+                setMaxPrice('');
+              }}
+              className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              aria-label="Očisti cijenu"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          ) : null}
+        </div>
+
         <button
           onClick={() => setInStockOnly((value) => !value)}
           className={
@@ -260,10 +308,11 @@ export default function ProductsPage() {
         </Button>
       </div>
 
-      {debounced || category ? (
+      {debounced || category || priceLabel ? (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {debounced ? <Badge tone="blue">„{debounced}"</Badge> : null}
           {category ? <Badge tone="neutral">{category}</Badge> : null}
+          {priceLabel ? <Badge tone="neutral">{priceLabel}</Badge> : null}
           {loading ? (
             <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
               <Spinner className="h-3 w-3" /> tražim…

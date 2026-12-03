@@ -615,13 +615,13 @@ export function ProductDetailDialog({
 
   return (
     <Dialog open={Boolean(productId)} onOpenChange={(open) => (!open ? onClose() : null)}>
-      <DialogContent className="max-w-[1200px]" hideClose>
+      <DialogContent className="max-h-[94vh] max-w-[min(1400px,96vw)]" hideClose>
         {loading || !product ? (
           <div className="flex items-center justify-center py-24">
             <Spinner className="h-5 w-5" />
           </div>
         ) : (
-          <div className="flex max-h-[min(88vh,820px)] min-h-[420px] flex-col">
+          <div className="flex max-h-[min(94vh,1080px)] min-h-[420px] flex-col">
             {/* --- zaglavlje: naziv, oznake i akcije --- */}
             <header className="flex items-start gap-3 border-b px-4 py-2.5">
               <div className="min-w-0 flex-1">
@@ -1061,7 +1061,7 @@ export function ProductDetailDialog({
                     <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded border bg-background">
                       {variant.image ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={variant.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+                        <img src={variant.image} alt="" className="h-full w-full object-contain" loading="lazy" />
                       ) : (
                         <ImageOff className="h-3 w-3 text-muted-foreground" />
                       )}
@@ -1126,7 +1126,7 @@ function ImagesPanel({ product }: { product: Product }) {
   const images = product.images ?? [];
   return (
     <div className="flex min-h-0 flex-col gap-1.5">
-      <div className="grid h-[172px] place-items-center overflow-hidden rounded-lg border bg-surface">
+      <div className="grid h-[300px] place-items-center overflow-hidden rounded-lg border bg-surface">
         {images[0] ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={images[0]} alt="" className="h-full w-full object-contain" loading="lazy" />
@@ -1142,7 +1142,7 @@ function ImagesPanel({ product }: { product: Product }) {
               key={src}
               src={src}
               alt=""
-              className="h-[62px] w-full rounded border object-cover"
+              className="h-[86px] w-full rounded border bg-surface object-contain"
               loading="lazy"
             />
           ))}

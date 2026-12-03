@@ -49,6 +49,10 @@ export async function GET(req: Request) {
     const q = (url.searchParams.get('q') ?? '').trim();
     const category = (url.searchParams.get('category') ?? '').trim();
     const inStockOnly = url.searchParams.get('inStock') === '1';
+    const minPriceRaw = Number(url.searchParams.get('minPrice') ?? '');
+    const maxPriceRaw = Number(url.searchParams.get('maxPrice') ?? '');
+    const minPrice = Number.isFinite(minPriceRaw) && minPriceRaw > 0 ? minPriceRaw : null;
+    const maxPrice = Number.isFinite(maxPriceRaw) && maxPriceRaw > 0 ? maxPriceRaw : null;
     const limit = Math.min(60, Math.max(1, Number(url.searchParams.get('limit') ?? '24')));
     const offset = Math.max(0, Number(url.searchParams.get('offset') ?? '0'));
     const primary = (url.searchParams.get('sort') ?? 'views') as SortKey;
@@ -57,7 +61,15 @@ export async function GET(req: Request) {
       ? secondParam
       : null) as SortKey | null;
 
-    const cacheKey = [q, category, inStockOnly ? '1' : '0', primary, second ?? ''].join('|');
+    const cacheKey = [
+      q,
+      category,
+      inStockOnly ? '1' : '0',
+      primary,
+      second ?? '',
+      minPrice === null ? '' : String(minPrice),
+      maxPrice === null ? '' : String(maxPrice),
+    ].join('|');
     const cached = resultCache.get(cacheKey);
     const store = getStore();
     // Dostava se računa odmah, da se uz cijenu vidi i njen iznos (R34).
@@ -90,7 +102,8 @@ export async function GET(req: Request) {
     const relevanceById = new Map<string, number>();
     let base: Product[];
     if (q) {
-      const hits = searchProductCatalog(await store.listProducts(5000), q, 3000);
+      const catalogue = await store.listProducts(5000);
+      const hits = searchProductCatalog(catalogue, q, 3000);
       const haystack = (product: Product) =>
         normalizeText(
           [product.name, product.brand ?? '', product.category ?? '', product.sku ?? ''].filter(Boolean).join(' '),
@@ -103,7 +116,30 @@ export async function GET(req: Request) {
         return queryTokens.every((token) => text.includes(token));
       });
       for (const hit of filtered) relevanceById.set(hit.product.id, hit.score);
-      base = filtered.map((hit) => hit.product);
+      const matched = new Map<string, Product>(filtered.map((hit) => [hit.product.id, hit.product]));
+
+      // Pretraga po šifri: SKU, šifra u kasi, P/N, barkod i sva interna polja.
+      // Upit mora imati brojku i biti bez razmaka ("59277", "00167003").
+      const needle = normalizeText(q).replace(/\s+/g, '');
+      if (needle.length >= 3 && /\d/.test(needle)) {
+        for (const product of catalogue) {
+          const additional = additionalMap[product.id] as
+            | (ProductAdditionalData & { gigahub?: { fiscalCode?: string | null } })
+            | undefined;
+          const fields = additional?.fields ?? [];
+          const codes = [
+            product.sku ?? '',
+            additional?.gigahub?.fiscalCode ?? '',
+            ...fields.map((field) => String(field?.value ?? '')),
+          ];
+          const hitByCode = codes.some((code) => normalizeText(code).replace(/\s+/g, '').includes(needle));
+          if (!hitByCode) continue;
+          matched.set(product.id, product);
+          relevanceById.set(product.id, Math.max(relevanceById.get(product.id) ?? 0, 5000));
+        }
+      }
+
+      base = [...matched.values()];
     } else {
       base = await store.listProducts(5000);
     }
@@ -114,6 +150,10 @@ export async function GET(req: Request) {
       if (category && (product.category ?? '') !== category) continue;
       const inStock = product.availability?.status === 'in_stock';
       if (inStockOnly && !inStock) continue;
+      // Raspon cijene: "od" i "do"; ako je upisan samo jedan, drugi je otvoren.
+      const price = typeof product.price === 'number' ? product.price : null;
+      if (minPrice !== null && (price === null || price < minPrice)) continue;
+      if (maxPrice !== null && (price === null || price > maxPrice)) continue;
       rows.push({
         product,
         additional,
