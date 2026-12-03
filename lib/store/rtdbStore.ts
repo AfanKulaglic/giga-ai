@@ -188,12 +188,16 @@ function mergeDefaults<T>(defaults: T, stored: unknown): T {
 // seconds. Serve it stale while refreshing in the background so no request pays
 // that cost more than once.
 const CATALOG_TTL_MS = 10 * 60_000;
+/** Tezina/dimenzije/specifikacije: jedan read za sve, osvjezi se poslije 30 s. */
+const ADDITIONAL_TTL_MS = 30_000;
 
 export class RtdbStore implements Store {
   readonly mode = 'rtdb' as const;
 
   private catalogCache: { at: number; products: Product[] } | null = null;
   private catalogLoading: Promise<Product[]> | null = null;
+  private additionalCache: { at: number; map: Record<string, ProductAdditionalData> } | null = null;
+  private additionalLoading: Promise<Record<string, ProductAdditionalData>> | null = null;
 
   private async ctx() {
     return getDatabase();
@@ -217,6 +221,37 @@ export class RtdbStore implements Store {
   }
 
   /** Full catalogue, cached; RTDB has no server-side text search. */
+  /**
+   * Svi dodatni podaci u jednom readu. Lista proizvoda trazi tezinu za 24
+   * stavke, a pretraga za 50 — pojedinacni readovi su bili glavni razlog sto je
+   * /products radio nekoliko sekundi. Ovako je jedan read na 30 s.
+   */
+  private async additionalMap(): Promise<Record<string, ProductAdditionalData>> {
+    const fresh = this.additionalCache && Date.now() - this.additionalCache.at < ADDITIONAL_TTL_MS;
+    if (fresh) return this.additionalCache!.map;
+    if (this.additionalCache && !this.additionalLoading) {
+      void this.refreshAdditional();
+      return this.additionalCache.map;
+    }
+    return this.refreshAdditional();
+  }
+
+  private async refreshAdditional(): Promise<Record<string, ProductAdditionalData>> {
+    if (this.additionalLoading) return this.additionalLoading;
+    this.additionalLoading = (async () => {
+      try {
+        const map = (await this.readValue<Record<string, ProductAdditionalData>>(P.additional)) ?? {};
+        this.additionalCache = { at: Date.now(), map };
+        return map;
+      } catch {
+        return this.additionalCache?.map ?? {};
+      } finally {
+        this.additionalLoading = null;
+      }
+    })();
+    return this.additionalLoading;
+  }
+
   private async catalog(): Promise<Product[]> {
     const fresh = this.catalogCache && Date.now() - this.catalogCache.at < CATALOG_TTL_MS;
     if (fresh) return this.catalogCache!.products;
@@ -502,11 +537,18 @@ export class RtdbStore implements Store {
   }
 
   async getProductAdditional(productId: string): Promise<ProductAdditionalData | null> {
-    return this.readValue<ProductAdditionalData>(`${P.additional}/${productId}`);
+    const map = await this.additionalMap();
+    return map[productId] ?? null;
   }
 
   async saveProductAdditional(data: ProductAdditionalData): Promise<ProductAdditionalData> {
     await this.writeValue(`${P.additional}/${data.productId}`, data);
+    if (this.additionalCache) {
+      this.additionalCache = {
+        at: this.additionalCache.at,
+        map: { ...this.additionalCache.map, [data.productId]: data },
+      };
+    }
     return data;
   }
 

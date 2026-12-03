@@ -41,6 +41,10 @@ function parseDecimal(raw: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** Redovi iz starijih zapisa nekad nemaju naziv/vrijednost — nikad ne pucaj. */
+const safeRows = (rows: Row[]): Row[] =>
+  rows.filter((row) => String(row?.fieldName ?? '').trim() && String(row?.value ?? '').trim());
+
 const newRow = (): Row => ({
   tempId: Math.random().toString(36).slice(2),
   fieldName: '',
@@ -175,8 +179,15 @@ export function ProductDetailDialog({
         setProduct(data.product);
         setRows(
           (data.additional?.fields ?? [])
-            .filter((field) => field.note !== 'gigahub')
-            .map((field) => ({ ...field, tempId: Math.random().toString(36).slice(2) })),
+            .filter((field) => field?.note !== 'gigahub')
+            .map((field) => ({
+              ...field,
+              fieldName: String(field?.fieldName ?? ''),
+              value: String(field?.value ?? ''),
+              unit: field?.unit ?? null,
+              note: field?.note ?? null,
+              tempId: Math.random().toString(36).slice(2),
+            })),
         );
         setWeightKg(data.additional?.weightKg ?? null);
         setDims({
@@ -218,9 +229,7 @@ export function ProductDetailDialog({
   const currentSnapshot = JSON.stringify({
     weightKg,
     dims,
-    fields: rows
-      .filter((row) => row.fieldName.trim() && row.value.trim())
-      .map((row) => [row.fieldName.trim(), row.value.trim()]),
+    fields: safeRows(rows).map((row) => [row.fieldName.trim(), row.value.trim()]),
   });
   const dirty = currentSnapshot !== savedSnapshot;
 
@@ -245,8 +254,7 @@ export function ProductDetailDialog({
     if (!product) return;
     setSaving(true);
     try {
-      const fields = rows
-        .filter((row) => row.fieldName.trim() && row.value.trim())
+      const fields = safeRows(rows)
         .map((row) => ({
           fieldName: row.fieldName.trim(),
           value: row.value.trim(),
@@ -295,6 +303,7 @@ export function ProductDetailDialog({
   };
 
   const stock = product ? stockBadge(product) : null;
+  const onStock = product?.availability?.status === 'in_stock';
   const specs = product ? Object.entries(product.specifications ?? {}) : [];
   const dimsText = [
     num(dims.lengthCm) ? `D ${dims.lengthCm}` : null,
@@ -302,7 +311,7 @@ export function ProductDetailDialog({
     num(dims.heightCm) ? `V ${dims.heightCm}` : null,
   ].filter(Boolean);
   const activeTiers = tiers.filter((tier) => tier.enabled).slice().sort((a, b) => a.upToKg - b.upToKg);
-  const agentFields = rows.filter((row) => row.fieldName.trim() && row.value.trim());
+  const agentFields = safeRows(rows);
   // Isto svojstvo cesto postoji i na sajtu i u GigaHubu — prikazuje se jednom.
   const siteSpecKeys = new Set(specs.map(([key, value]) => `${key.toLowerCase()}|${String(value).toLowerCase()}`));
   const gigaOnlySpecs = gigaSpecs.filter(
@@ -544,6 +553,22 @@ export function ProductDetailDialog({
                         hint="proizvod + dostava"
                       />
                     </div>
+
+                    {!onStock ? (
+                      <div className="rounded-lg border border-[hsl(var(--warning))]/40 bg-[hsl(var(--warning))]/[0.07] p-2">
+                        <SectionTitle>Kada se očekuje na stanju</SectionTitle>
+                        <p className="text-[12px] font-semibold leading-tight">
+                          {gigaMeta?.incoming
+                            ? gigaMeta.incoming
+                            : 'GigaHub trenutno ne prikazuje rok dolaska za ovaj artikal.'}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-muted-foreground">
+                          {gigaMeta?.incoming
+                            ? 'Podatak „Dolasci” iz GigaHuba — datum i količina koja dolazi.'
+                            : 'Kupcu ne obećavaj rok; ponudi drugu boju, dimenziju ili sličan model.'}
+                        </p>
+                      </div>
+                    ) : null}
 
                     <div className="rounded-lg border p-2">
                       <SectionTitle>Težina i dostava po pravilima</SectionTitle>

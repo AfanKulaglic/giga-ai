@@ -12,6 +12,21 @@ export interface AuthContext {
 
 export const LOCAL_USER_ID = 'local-user';
 
+/**
+ * ensureUser je ranije radio read+write u bazu na SVAKI zahtjev (~0,5-1 s).
+ * Sada se po korisniku provjeri jednom u 10 minuta — ekran Proizvoda i svaka
+ * pretraga postanu primjetno brži.
+ */
+const ensuredUsers = new Map<string, number>();
+const ENSURE_TTL_MS = 10 * 60_000;
+
+async function ensureUserOnce(userId: string, email?: string): Promise<void> {
+  const at = ensuredUsers.get(userId);
+  if (at && Date.now() - at < ENSURE_TTL_MS) return;
+  await getStore().ensureUser(userId, email);
+  ensuredUsers.set(userId, Date.now());
+}
+
 function authorizedEmails(): string[] {
   return (process.env.AUTHORIZED_EMAILS ?? '')
     .split(',')
@@ -65,14 +80,12 @@ export async function requireAuth(req: Request): Promise<AuthContext> {
     if (!isValidAuthCookie(readCookie(req.headers.get('cookie')))) {
       throw new ApiError(401, 'Unesite šifru za pristup aplikaciji.', 'unauthenticated');
     }
-    const store = getStore();
-    await store.ensureUser(LOCAL_USER_ID, 'agent@local');
+    await ensureUserOnce(LOCAL_USER_ID, 'agent@local');
     return { userId: LOCAL_USER_ID, email: 'agent@local', mode: 'local' };
   }
 
   if (mode === 'local' || !isFirebaseAdminConfigured()) {
-    const store = getStore();
-    await store.ensureUser(LOCAL_USER_ID, 'local@localhost');
+    await ensureUserOnce(LOCAL_USER_ID, 'local@localhost');
     return { userId: LOCAL_USER_ID, email: 'local@localhost', mode: 'local' };
   }
 
@@ -81,6 +94,6 @@ export async function requireAuth(req: Request): Promise<AuthContext> {
   if (!token) throw new ApiError(401, 'Niste prijavljeni.', 'unauthenticated');
 
   const ctx = await verifyFirebaseToken(token);
-  await getStore().ensureUser(ctx.userId, ctx.email ?? undefined);
+  await ensureUserOnce(ctx.userId, ctx.email ?? undefined);
   return ctx;
 }
