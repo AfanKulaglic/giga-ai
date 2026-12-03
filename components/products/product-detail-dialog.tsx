@@ -358,9 +358,21 @@ export function ProductDetailDialog({
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  title="Otvori proizvod na giga.ba"
                 >
                   giga.ba <ExternalLink className="h-3 w-3" />
                 </a>
+                {product.sku ? (
+                  <a
+                    href={`https://gigahub.ba/article/${product.sku}/a`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    title="Otvori artikal u GigaHubu (šifra = SKU)"
+                  >
+                    GigaHub <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : null}
                 {editing ? (
                   <>
                     <Button variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={saving}>

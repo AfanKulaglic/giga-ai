@@ -190,6 +190,8 @@ function mergeDefaults<T>(defaults: T, stored: unknown): T {
 const CATALOG_TTL_MS = 10 * 60_000;
 /** Tezina/dimenzije/specifikacije: jedan read za sve, osvjezi se poslije 30 s. */
 const ADDITIONAL_TTL_MS = 30_000;
+/** Postavke (tarife dostave, zig) — citale su se na svakom zahtjevu. */
+const SETTINGS_TTL_MS = 20_000;
 
 export class RtdbStore implements Store {
   readonly mode = 'rtdb' as const;
@@ -198,6 +200,7 @@ export class RtdbStore implements Store {
   private catalogLoading: Promise<Product[]> | null = null;
   private additionalCache: { at: number; map: Record<string, ProductAdditionalData> } | null = null;
   private additionalLoading: Promise<Record<string, ProductAdditionalData>> | null = null;
+  private settingsCache = new Map<string, { at: number; value: AppSettings }>();
 
   private async ctx() {
     return getDatabase();
@@ -610,15 +613,18 @@ export class RtdbStore implements Store {
   // ---- Settings ----------------------------------------------------------
 
   async getSettings(userId: string): Promise<AppSettings> {
+    const cached = this.settingsCache.get(userId);
+    if (cached && Date.now() - cached.at < SETTINGS_TTL_MS) return cached.value;
     const stored = await this.readValue<AppSettings>(`${P.settings}/${userId}`);
-    if (stored) return mergeDefaults(defaultSettings(), stored);
-    const seed = defaultSettings();
-    await this.writeValue(`${P.settings}/${userId}`, seed);
-    return seed;
+    const value = mergeDefaults(defaultSettings(), stored ?? {});
+    if (!stored) await this.writeValue(`${P.settings}/${userId}`, value);
+    this.settingsCache.set(userId, { at: Date.now(), value });
+    return value;
   }
 
   async saveSettings(userId: string, settings: AppSettings): Promise<AppSettings> {
     await this.writeValue(`${P.settings}/${userId}`, settings);
+    this.settingsCache.set(userId, { at: Date.now(), value: settings });
     return settings;
   }
 

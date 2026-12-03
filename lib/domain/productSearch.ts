@@ -124,6 +124,53 @@ export function expandTokens(tokens: string[]): string[] {
  * Returns the best hits with an explicit confidence so the assistant can ask
  * the agent to clarify instead of silently choosing an uncertain match.
  */
+interface PreparedProduct {
+  product: Product;
+  name: string;
+  brand: string;
+  category: string;
+  sku: string;
+  tags: string[];
+  nameWords: string[];
+  haystack: string;
+}
+
+/**
+ * Normalizacija naziva/branda/kategorije za cijeli katalog radila se iznova na
+ * svaku pretragu (~200 ms za 3.600 proizvoda). Sada se radi jednom po katalogu
+ * i pamti dok se katalog ne osvježi (isti array = isti indeks).
+ */
+const preparedCache = new WeakMap<Product[], PreparedProduct[]>();
+
+function prepareCatalogue(products: Product[]): PreparedProduct[] {
+  return products.map((product) => {
+    const name = normalizeText(product.name);
+    const brand = normalizeText(product.brand ?? '');
+    const category = normalizeText(product.category ?? '');
+    const sku = normalizeText(product.sku ?? '');
+    const tags = product.tags.map(normalizeText);
+    return {
+      product,
+      name,
+      brand,
+      category,
+      sku,
+      tags,
+      nameWords: name.split(' '),
+      haystack: [name, brand, category, sku, ...tags].join(' '),
+    };
+  });
+}
+
+function preparedCatalogue(products: Product[]): PreparedProduct[] {
+  let prepared = preparedCache.get(products);
+  if (!prepared) {
+    prepared = prepareCatalogue(products);
+    preparedCache.set(products, prepared);
+  }
+  return prepared;
+}
+
 export function searchProductCatalog(products: Product[], query: string, limit = 8): ProductSearchHit[] {
   const normalized = normalizeText(query);
   if (!normalized) return [];
@@ -133,12 +180,8 @@ export function searchProductCatalog(products: Product[], query: string, limit =
 
   const hits: ProductSearchHit[] = [];
 
-  for (const product of products) {
-    const name = normalizeText(product.name);
-    const brand = normalizeText(product.brand ?? '');
-    const category = normalizeText(product.category ?? '');
-    const sku = normalizeText(product.sku ?? '');
-    const tags = product.tags.map(normalizeText);
+  for (const entry of preparedCatalogue(products)) {
+    const { product, name, brand, category, sku, tags } = entry;
 
     let score = 0;
     const matchedOn: ProductSearchHit['matchedOn'] = [];
@@ -156,7 +199,7 @@ export function searchProductCatalog(products: Product[], query: string, limit =
       matchedOn.push('name');
     }
 
-    const nameWords = name.split(' ');
+    const nameWords = entry.nameWords;
     const typos: { wrote: string; catalog: string }[] = [];
 
     if (baseTokens.length) {
@@ -222,18 +265,12 @@ export function searchProductCatalog(products: Product[], query: string, limit =
   if (!hits.length) {
     const candidates = expandTokens(baseTokens).filter((t) => t.length > 2);
     const loose: ProductSearchHit[] = [];
-    for (const product of products) {
-      const haystack = [
-        normalizeText(product.name),
-        normalizeText(product.brand ?? ''),
-        normalizeText(product.category ?? ''),
-        normalizeText(product.sku ?? ''),
-        ...product.tags.map(normalizeText),
-      ].join(' ');
+    for (const entry of preparedCatalogue(products)) {
+      const { product, haystack } = entry;
       let matched = 0;
       let strongest = 0;
       const typos: { wrote: string; catalog: string }[] = [];
-      const words = haystack.split(' ').filter(Boolean);
+      const words = entry.nameWords;
       for (const token of candidates) {
         const direct = haystack.includes(token);
         const fuzzy: WordMatch = direct ? { strength: 1, catalogWord: null } : matchWord(words, token);

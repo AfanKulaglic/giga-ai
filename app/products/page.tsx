@@ -173,13 +173,16 @@ export default function ProductsPage() {
             </button>
           ) : null}
         </div>
-        {debounced ? (
-          <Badge tone="blue">Rezultati za „{debounced}"</Badge>
+        {debounced ? <Badge tone="blue">Rezultati za „{debounced}"</Badge> : null}
+        {loading && products?.length ? (
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            <Spinner className="h-3 w-3" /> tražim…
+          </span>
         ) : null}
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-xl border bg-background">
-        {loading ? (
+      <div className={'mt-4 overflow-hidden rounded-xl border bg-background transition-opacity' + (loading && products?.length ? ' opacity-60' : '')}>
+        {loading && !products?.length ? (
           <div className="flex items-center justify-center py-16">
             <Spinner className="h-5 w-5" />
           </div>
