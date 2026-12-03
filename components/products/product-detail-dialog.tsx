@@ -8,7 +8,6 @@ import { Badge, Button, Field, Input, Spinner } from '@/components/ui/primitives
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/domain/money';
-import { extractSize, modelKey } from '@/lib/domain/productVariants';
 import { formatDate, relativeTime } from '@/lib/utils';
 
 type Row = AdditionalProductField & { tempId: string };
@@ -83,6 +82,14 @@ const normalizeIncoming = (value: string | null | undefined): string =>
     .replace(/(d{1,2}.d{1,2})[/](d{4})/g, '$1.$2')
     .replace(/s*-s*/g, ' · ')
     .trim();
+
+/** GigaHub nekad vrati 1×1×1 kao „nema podatka” — takve dimenzije se ne prikazuju. */
+const dimsSane = (values: (number | null | undefined)[]): number[] => {
+  const nums = values.filter((value): value is number => typeof value === 'number' && value > 0);
+  if (nums.length < 2) return nums;
+  if (nums.every((value) => value <= 2)) return [];
+  return nums;
+};
 
 const num = (value: number | null | undefined): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
@@ -237,7 +244,7 @@ export function ProductDetailDialog({
               widthCm: data.additional?.dimensionsCm?.widthCm ?? null,
               heightCm: data.additional?.dimensionsCm?.heightCm ?? null,
             },
-            fields: (data.additional?.fields ?? []).map((field) => [field.fieldName.trim(), field.value.trim()]),
+            fields: (data.additional?.fields ?? []).map((field) => [String(field?.fieldName ?? '').trim(), String(field?.value ?? '').trim()]),
           }),
         );
       })
@@ -256,8 +263,10 @@ export function ProductDetailDialog({
       setSiblings([]);
       return;
     }
-    const key = modelKey(product.name);
-    if (key.length < 4) {
+    // Pravilo vlasnika: sve ide po NAZIVU — ako piše PULSAR, prikazuju se SVI
+    // PULSAR proizvodi, bez obzira šta piše dalje u nazivu.
+    const family = (String(product.name ?? '').trim().split(/\s+/)[0] ?? '').toLowerCase();
+    if (family.length < 3) {
       setSiblings([]);
       return;
     }
@@ -265,12 +274,25 @@ export function ProductDetailDialog({
     void (async () => {
       try {
         const data = await apiFetch<{
-          products: (Product & { weightKg?: number | null; dimensionsCm?: SiblingVariant['dimensionsCm']; delivery?: { amount: number } | null })[];
-        }>(`/api/products?q=${encodeURIComponent(key)}&limit=24`);
+          products: (Product & {
+            weightKg?: number | null;
+            dimensionsCm?: SiblingVariant['dimensionsCm'];
+            delivery?: { amount: number } | null;
+          })[];
+        }>('/api/products?q=' + encodeURIComponent(family) + '&limit=50');
         if (cancelled) return;
-        const baseWords = new Set(product.name.toUpperCase().split(/\s+/).filter(Boolean));
+        const seenVariants = new Set<string>();
         const others = data.products
-          .filter((item) => item.id !== product.id && modelKey(item.name) === key)
+          .filter((item) => Boolean(item) && item.id !== product.id)
+          // Prva riječ naziva mora biti ista familija (PULSAR = PULSAR).
+          .filter((item) => (String(item.name ?? '').trim().split(/\s+/)[0] ?? '').toLowerCase() === family)
+          // Isti naziv + ista cijena = ista varijanta; duplikat se prikazuje jednom.
+          .filter((item) => {
+            const variantKey = String(item.name ?? '').trim().toLowerCase() + '|' + String(item.price ?? '');
+            if (seenVariants.has(variantKey)) return false;
+            seenVariants.add(variantKey);
+            return true;
+          })
           .map((item) => ({
             id: item.id,
             name: item.name,
@@ -281,17 +303,21 @@ export function ProductDetailDialog({
             dimensionsCm: item.dimensionsCm ?? null,
             delivery: item.delivery ?? null,
             inStock: item.availability?.status === 'in_stock',
-            sizeLabel:
-              extractSize(item.name)?.label ??
-              (item.name
-                .split(/\s+/)
-                .filter((word) => word && !baseWords.has(word.toUpperCase()))
-                .join(' ')
-                .slice(0, 22) ||
-                'ista dimenzija'),
+            // Naziv bez familije: ono što razlikuje ovu varijantu od ostalih.
+            // Kada je naziv dug, čuva se KRAJ (tu je oznaka boje/dimenzije).
+            sizeLabel: (() => {
+              const rest = String(item.name ?? '').trim().split(/\s+/).slice(1).join(' ');
+              if (!rest) return 'osnovni model';
+              return rest.length > 26 ? '…' + rest.slice(-26) : rest;
+            })(),
           }))
-          .sort((a, b) => Number(b.inStock) - Number(a.inStock) || (a.price ?? 0) - (b.price ?? 0));
-        setSiblings(others.slice(0, 6));
+          .sort(
+            (a, b) =>
+              Number(b.inStock) - Number(a.inStock) ||
+              a.name.localeCompare(b.name, 'bs') ||
+              (a.price ?? 0) - (b.price ?? 0),
+          );
+        setSiblings(others.slice(0, 40));
       } catch {
         if (!cancelled) setSiblings([]);
       }
@@ -366,7 +392,7 @@ export function ProductDetailDialog({
             widthCm: data.additional.dimensionsCm?.widthCm ?? null,
             heightCm: data.additional.dimensionsCm?.heightCm ?? null,
           },
-          fields: (data.additional.fields ?? []).map((field) => [field.fieldName.trim(), field.value.trim()]),
+          fields: (data.additional.fields ?? []).map((field) => [String(field?.fieldName ?? '').trim(), String(field?.value ?? '').trim()]),
         }),
       );
       toast({ title: 'Sačuvano', description: 'Težina, dimenzije i tvoja polja su ažurirani.' });
@@ -387,6 +413,7 @@ export function ProductDetailDialog({
     num(dims.widthCm) ? `Š ${dims.widthCm}` : null,
     num(dims.heightCm) ? `V ${dims.heightCm}` : null,
   ].filter(Boolean);
+  const dimsSaneMain = dimsSane([dims.lengthCm, dims.widthCm, dims.heightCm]);
   const activeTiers = tiers.filter((tier) => tier.enabled).slice().sort((a, b) => a.upToKg - b.upToKg);
   const agentFields = safeRows(rows);
   // Isto svojstvo cesto postoji i na sajtu i u GigaHubu — prikazuje se jednom.
@@ -703,7 +730,7 @@ export function ProductDetailDialog({
 
                     <div className="rounded-lg border p-2">
                       <SectionTitle>Dimenzije artikla</SectionTitle>
-                      {hasDims ? (
+                      {dimsSaneMain.length ? (
                         <div className="grid grid-cols-3 gap-1.5">
                           <Kpi label="Dužina" value={`${dims.lengthCm ?? '—'}`} hint="cm" tone="muted" />
                           <Kpi label="Širina" value={`${dims.widthCm ?? '—'}`} hint="cm" tone="muted" />
@@ -807,15 +834,22 @@ export function ProductDetailDialog({
       {siblings.length ? (
         <div className="rounded-lg border p-2">
           <SectionTitle>Isti proizvod u drugoj dimenziji ili boji</SectionTitle>
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div
+            className={
+              'grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4' +
+              (siblings.length > 8 ? ' max-h-[150px] overflow-y-auto pr-1' : '')
+            }
+          >
             {siblings.map((variant) => {
               const total =
                 typeof variant.price === 'number' && variant.delivery ? variant.price + variant.delivery.amount : null;
-              const dims =
-                variant.dimensionsCm &&
-                [variant.dimensionsCm.lengthCm, variant.dimensionsCm.widthCm, variant.dimensionsCm.heightCm]
-                  .filter((value): value is number => typeof value === 'number' && value > 0)
-                  .join(' × ');
+              const dims = variant.dimensionsCm
+                ? dimsSane([
+                    variant.dimensionsCm.lengthCm,
+                    variant.dimensionsCm.widthCm,
+                    variant.dimensionsCm.heightCm,
+                  ]).join(' × ')
+                : '';
               return (
                 <button
                   key={variant.id}
