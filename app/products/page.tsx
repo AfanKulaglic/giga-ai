@@ -309,6 +309,7 @@ export default function ProductsPage() {
         productId={selectedId}
         onClose={() => setSelectedId(null)}
         onSaved={() => setReloadKey((value) => value + 1)}
+        onOpenProduct={(id) => setSelectedId(id)}
       />
     </div>
   );

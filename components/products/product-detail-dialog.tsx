@@ -8,6 +8,7 @@ import { Badge, Button, Field, Input, Spinner } from '@/components/ui/primitives
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/domain/money';
+import { extractSize, modelKey } from '@/lib/domain/productVariants';
 import { formatDate, relativeTime } from '@/lib/utils';
 
 type Row = AdditionalProductField & { tempId: string };
@@ -24,6 +25,20 @@ interface DeliveryResult {
   amount: number;
   currency: string;
   usedFallback: boolean;
+}
+
+/** Isti proizvod u drugoj dimenziji ili boji (sve sto treba da se uporedi). */
+interface SiblingVariant {
+  id: string;
+  name: string;
+  sku: string | null;
+  image: string | null;
+  price: number | null;
+  weightKg: number | null;
+  dimensionsCm: { lengthCm: number | null; widthCm: number | null; heightCm: number | null } | null;
+  delivery: { amount: number } | null;
+  inStock: boolean;
+  sizeLabel: string | null;
 }
 
 interface GigaMeta {
@@ -125,10 +140,13 @@ export function ProductDetailDialog({
   productId,
   onClose,
   onSaved,
+  onOpenProduct,
 }: {
   productId: string | null;
   onClose: () => void;
   onSaved: () => void;
+  /** Klik na varijantu otvara taj proizvod u istom modalu. */
+  onOpenProduct?: (id: string) => void;
 }) {
   const { toast } = useToast();
   const [product, setProduct] = React.useState<Product | null>(null);
@@ -148,6 +166,7 @@ export function ProductDetailDialog({
   const [fallbackKg, setFallbackKg] = React.useState<number | null>(null);
   const [gigaMeta, setGigaMeta] = React.useState<GigaMeta | null>(null);
   const [gigaSpecs, setGigaSpecs] = React.useState<{ fieldName: string; value: string }[]>([]);
+  const [siblings, setSiblings] = React.useState<SiblingVariant[]>([]);
   const [savedSnapshot, setSavedSnapshot] = React.useState('');
 
   // Tarife za obračun dostave (Postavke -> Kalkulator).
@@ -230,6 +249,57 @@ export function ProductDetailDialog({
       cancelled = true;
     };
   }, [productId, toast]);
+
+  // Ista familija (isti naziv bez dimenzije i boje) u drugim dimenzijama/bojama.
+  React.useEffect(() => {
+    if (!product) {
+      setSiblings([]);
+      return;
+    }
+    const key = modelKey(product.name);
+    if (key.length < 4) {
+      setSiblings([]);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const data = await apiFetch<{
+          products: (Product & { weightKg?: number | null; dimensionsCm?: SiblingVariant['dimensionsCm']; delivery?: { amount: number } | null })[];
+        }>(`/api/products?q=${encodeURIComponent(key)}&limit=24`);
+        if (cancelled) return;
+        const baseWords = new Set(product.name.toUpperCase().split(/\s+/).filter(Boolean));
+        const others = data.products
+          .filter((item) => item.id !== product.id && modelKey(item.name) === key)
+          .map((item) => ({
+            id: item.id,
+            name: item.name,
+            sku: item.sku ?? null,
+            image: item.images?.[0] ?? null,
+            price: item.price ?? null,
+            weightKg: item.weightKg ?? null,
+            dimensionsCm: item.dimensionsCm ?? null,
+            delivery: item.delivery ?? null,
+            inStock: item.availability?.status === 'in_stock',
+            sizeLabel:
+              extractSize(item.name)?.label ??
+              (item.name
+                .split(/\s+/)
+                .filter((word) => word && !baseWords.has(word.toUpperCase()))
+                .join(' ')
+                .slice(0, 22) ||
+                'ista dimenzija'),
+          }))
+          .sort((a, b) => Number(b.inStock) - Number(a.inStock) || (a.price ?? 0) - (b.price ?? 0));
+        setSiblings(others.slice(0, 6));
+      } catch {
+        if (!cancelled) setSiblings([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [product]);
 
   const hasWeight = num(weightKg) !== null;
   const hasDims = [dims.lengthCm, dims.widthCm, dims.heightCm].some((value) => num(value) !== null);
@@ -536,6 +606,7 @@ export function ProductDetailDialog({
                   </div>
                 </div>
               ) : (
+                <div className="flex flex-col gap-2">
                 <div className="grid min-h-0 grid-cols-[minmax(0,255px)_minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-3">
                   {/* Kolona 1: slike + osnovno */}
                   <div className="flex flex-col gap-2">
@@ -731,6 +802,56 @@ export function ProductDetailDialog({
                       </div>
                     ) : null}
                   </div>
+                </div>
+
+      {siblings.length ? (
+        <div className="rounded-lg border p-2">
+          <SectionTitle>Isti proizvod u drugoj dimenziji ili boji (cijene u KM)</SectionTitle>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
+            {siblings.map((variant) => {
+              const total =
+                typeof variant.price === 'number' && variant.delivery ? variant.price + variant.delivery.amount : null;
+              const dims =
+                variant.dimensionsCm &&
+                [variant.dimensionsCm.lengthCm, variant.dimensionsCm.widthCm, variant.dimensionsCm.heightCm]
+                  .filter((value): value is number => typeof value === 'number' && value > 0)
+                  .join('×');
+              return (
+                <button
+                  key={variant.id}
+                  onClick={() => onOpenProduct?.(variant.id)}
+                  className="flex items-center gap-1.5 rounded-md border bg-surface/50 p-1.5 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.05]"
+                  title={variant.name}
+                >
+                  <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded border bg-background">
+                    {variant.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={variant.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+                    ) : (
+                      <ImageOff className="h-3 w-3 text-muted-foreground" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1 leading-[1.25]">
+                    <span className="block truncate text-[10.5px] font-semibold">
+                      {variant.sizeLabel}
+                      {variant.inStock ? '' : ' · nema'}
+                    </span>
+                    <span className="block truncate text-[9.5px] tabular-nums">
+                      {formatMoney(variant.price)}
+                      {variant.delivery ? ` + ${formatMoney(variant.delivery.amount)}` : ''}
+                    </span>
+                    <span className="block truncate text-[9.5px] tabular-nums text-muted-foreground">
+                      {total !== null ? `= ${formatMoney(total)}` : 'dostava ?'}
+                      {variant.weightKg ? ` · ${variant.weightKg} kg` : ''}
+                    </span>
+                    {dims ? <span className="block truncate text-[9px] text-muted-foreground">{dims} cm</span> : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
                 </div>
               )}
             </div>
