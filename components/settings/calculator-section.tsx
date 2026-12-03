@@ -279,6 +279,38 @@ export function CalculatorSection() {
                 <Plus className="h-3.5 w-3.5" /> Dodaj tarifu
               </Button>
 
+              {/* Tabela dostave je zaključana: aplikacija je vraća na zvaničnu. */}
+              <div className="space-y-1 rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5">
+                <p className="text-[10.5px] leading-tight text-muted-foreground">
+                  Zvanična tabela: 10→10, 20→12, 30→15, 40→25, 50→30, 60→40, 70→42, 80→45, 90→55, 100→60 KM.
+                  Ako se iznos ovdje promijeni ili tarifa isključi, aplikacija ga pri sljedećem učitavanju vraća na
+                  zvaničnu vrijednost.
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    update((prev) => ({
+                      ...prev,
+                      weightTiers: [
+                        { id: 'wt_10', upToKg: 10, amount: 10, enabled: true, note: null },
+                        { id: 'wt_20', upToKg: 20, amount: 12, enabled: true, note: null },
+                        { id: 'wt_30', upToKg: 30, amount: 15, enabled: true, note: null },
+                        { id: 'wt_40', upToKg: 40, amount: 25, enabled: true, note: null },
+                        { id: 'wt_50', upToKg: 50, amount: 30, enabled: true, note: null },
+                        { id: 'wt_60', upToKg: 60, amount: 40, enabled: true, note: null },
+                        { id: 'wt_70', upToKg: 70, amount: 42, enabled: true, note: null },
+                        { id: 'wt_80', upToKg: 80, amount: 45, enabled: true, note: null },
+                        { id: 'wt_90', upToKg: 90, amount: 55, enabled: true, note: null },
+                        { id: 'wt_100', upToKg: 100, amount: 60, enabled: true, note: null },
+                      ],
+                    }))
+                  }
+                >
+                  Vrati zvaničnu tabelu
+                </Button>
+              </div>
+
               {/* R34: artikli bez tezine ne smiju ostaviti dostavu praznom. */}
               <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5">
                 <div className="text-[11px] leading-tight text-muted-foreground">

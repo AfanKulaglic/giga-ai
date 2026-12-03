@@ -1,3 +1,4 @@
+import { withGigaWeightTiers } from '@/lib/domain/weightTiers';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -535,6 +536,8 @@ export class LocalStore implements Store {
   }
 
   async saveSettings(userId: string, settings: AppSettings): Promise<AppSettings> {
+    // Ista zaključana tabela dostave kao u oblaku.
+    settings = { ...settings, calculator: withGigaWeightTiers(settings.calculator) };
     await this.load();
     const next = { ...settings, updatedAt: new Date().toISOString() };
     this.db.settings[userId] = next;

@@ -14,6 +14,7 @@ import type {
 } from '@/lib/domain/types';
 import { emptySessionContext, normalizeSessionContext } from '@/lib/domain/sessionContext';
 import { searchProductCatalog } from '@/lib/domain/productSearch';
+import { withGigaWeightTiers } from '@/lib/domain/weightTiers';
 import { mergeOperationalState } from '@/lib/domain/productMerge';
 import { defaultProcedures, defaultQuickReplies, defaultSettings } from '@/lib/config/defaults';
 import { serverEnv } from '@/lib/config/env';
@@ -644,16 +645,19 @@ export class RtdbStore implements Store {
     const cached = this.settingsCache.get(userId);
     if (cached && Date.now() - cached.at < SETTINGS_TTL_MS) return cached.value;
     const stored = await this.readValue<AppSettings>(`${P.settings}/${userId}`);
-    const value = mergeDefaults(defaultSettings(), stored ?? {});
+    const merged = mergeDefaults(defaultSettings(), stored ?? {});
+    // Tabela dostave je zaključana na zvaničnu — pogrešan unos se sam popravi.
+    const value = { ...merged, calculator: withGigaWeightTiers(merged.calculator) };
     if (!stored) await this.writeValue(`${P.settings}/${userId}`, value);
     this.settingsCache.set(userId, { at: Date.now(), value });
     return value;
   }
 
   async saveSettings(userId: string, settings: AppSettings): Promise<AppSettings> {
-    await this.writeValue(`${P.settings}/${userId}`, settings);
-    this.settingsCache.set(userId, { at: Date.now(), value: settings });
-    return settings;
+    const safe = { ...settings, calculator: withGigaWeightTiers(settings.calculator) };
+    await this.writeValue(`${P.settings}/${userId}`, safe);
+    this.settingsCache.set(userId, { at: Date.now(), value: safe });
+    return safe;
   }
 
   // ---- Scraper -----------------------------------------------------------
