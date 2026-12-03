@@ -143,6 +143,124 @@ function Pair({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
+/**
+ * Brzi kalkulator za razgovor sa kupcem: popust i broj komada → cijena po
+ * komadu sa popustom i ukupna cijena (dostava se dodaje jednom, po pošiljci).
+ */
+function QuickCalculator({
+  price,
+  delivery,
+  rules,
+}: {
+  price: number | null;
+  delivery: number;
+  rules: { minQuantity: number; percent: number }[];
+}) {
+  const [discount, setDiscount] = React.useState('');
+  const [quantity, setQuantity] = React.useState('1');
+
+  const base = price ?? 0;
+  const percent = Math.min(90, Math.max(0, Number(discount.replace(',', '.')) || 0));
+  const count = Math.max(0, Math.floor(Number(quantity.replace(',', '.')) || 0));
+  const unit = base * (1 - percent / 100);
+  const items = unit * count;
+  const total = count > 0 ? items + delivery : 0;
+  const saved = (base - unit) * count;
+
+  const presets = [...rules]
+    .filter((rule) => rule.percent > 0)
+    .sort((a, b) => a.minQuantity - b.minQuantity)
+    .slice(0, 4);
+
+  const clear = () => {
+    setDiscount('');
+    setQuantity('1');
+  };
+
+  return (
+    <div className="rounded-lg border border-primary/30 bg-primary/[0.04] p-2">
+      <div className="flex items-center justify-between">
+        <SectionTitle>Brzi obračun (popust i komada)</SectionTitle>
+        <button
+          type="button"
+          onClick={clear}
+          className="text-[10.5px] text-muted-foreground underline-offset-2 hover:underline"
+        >
+          Očisti
+        </button>
+      </div>
+
+      <div className="mt-1 grid grid-cols-2 gap-1.5">
+        <Field label="Popust (%)">
+          <Input
+            inputMode="decimal"
+            placeholder="0"
+            value={discount}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setDiscount(event.target.value)}
+          />
+        </Field>
+        <Field label="Komada">
+          <Input
+            inputMode="numeric"
+            placeholder="1"
+            value={quantity}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setQuantity(event.target.value)}
+          />
+        </Field>
+      </div>
+
+      <div className="mt-1 flex flex-wrap gap-1">
+        <button
+          type="button"
+          onClick={() => setDiscount('0')}
+          className="rounded-md border px-1.5 py-0.5 text-[10px] transition-colors hover:bg-muted"
+        >
+          bez popusta
+        </button>
+        {presets.map((rule) => (
+          <button
+            key={`${rule.minQuantity}-${rule.percent}`}
+            type="button"
+            onClick={() => {
+              setDiscount(String(rule.percent));
+              setQuantity(String(rule.minQuantity));
+            }}
+            className="rounded-md border px-1.5 py-0.5 text-[10px] transition-colors hover:bg-muted"
+            title={`Postavke: ${rule.minQuantity}+ komada → ${rule.percent}%`}
+          >
+            {rule.minQuantity}+ kom → {rule.percent}%
+          </button>
+        ))}
+      </div>
+
+      <dl className="mt-1.5 space-y-0.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <dt className="text-[11px] text-muted-foreground">Cijena po komadu</dt>
+          <dd className="text-[13px] font-semibold tabular-nums">{formatMoney(unit)}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-2">
+          <dt className="text-[11px] text-muted-foreground">
+            {count > 0 ? `Ukupno ${count} kom (bez dostave)` : 'Ukupno (bez dostave)'}
+          </dt>
+          <dd className="text-[13px] font-semibold tabular-nums">{formatMoney(items)}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-2 border-t pt-1">
+          <dt className="text-[11px] font-medium">Sa dostavom</dt>
+          <dd className="text-[15px] font-semibold tabular-nums text-primary">{formatMoney(total)}</dd>
+        </div>
+        {percent > 0 && count > 0 ? (
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="text-[10.5px] text-muted-foreground">Ušteda kupca</dt>
+            <dd className="text-[11px] font-medium text-success tabular-nums">{formatMoney(saved)}</dd>
+          </div>
+        ) : null}
+      </dl>
+    </div>
+  );
+}
+
 export function ProductDetailDialog({
   productId,
   onClose,
@@ -171,6 +289,7 @@ export function ProductDetailDialog({
   const [updatedBy, setUpdatedBy] = React.useState<string | null>(null);
   const [tiers, setTiers] = React.useState<Tier[]>([]);
   const [fallbackKg, setFallbackKg] = React.useState<number | null>(null);
+  const [discountRules, setDiscountRules] = React.useState<{ minQuantity: number; percent: number }[]>([]);
   const [gigaMeta, setGigaMeta] = React.useState<GigaMeta | null>(null);
   const [gigaSpecs, setGigaSpecs] = React.useState<{ fieldName: string; value: string }[]>([]);
   const [siblings, setSiblings] = React.useState<SiblingVariant[]>([]);
@@ -183,11 +302,22 @@ export function ProductDetailDialog({
     void (async () => {
       try {
         const data = await apiFetch<{
-          settings: { calculator: { fallbackWeightKg?: number | null; weightTiers: Tier[] } };
+          settings: {
+            calculator: {
+              fallbackWeightKg?: number | null;
+              weightTiers: Tier[];
+              discountRules?: { minQuantity: number; percent: number }[];
+            };
+          };
         }>('/api/settings');
         if (cancelled) return;
         setTiers(data.settings.calculator.weightTiers ?? []);
         setFallbackKg(data.settings.calculator.fallbackWeightKg ?? null);
+        setDiscountRules(
+          (data.settings.calculator.discountRules ?? []).filter(
+            (rule) => typeof rule?.minQuantity === 'number' && typeof rule?.percent === 'number',
+          ),
+        );
       } catch {
         // Bez tarifa modal i dalje prikazuje sve ostalo.
       }
@@ -465,9 +595,9 @@ export function ProductDetailDialog({
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    title="Otvori artikal u GigaHubu (šifra = SKU)"
+                    title="Otvori artikal u skladištu (šifra = SKU)"
                   >
-                    GigaHub <ExternalLink className="h-3 w-3" />
+                    Skladište <ExternalLink className="h-3 w-3" />
                   </a>
                 ) : null}
                 {editing ? (
@@ -550,7 +680,7 @@ export function ProductDetailDialog({
                             Težina <span className="font-semibold">{weightKg} kg</span>
                             <span className="text-muted-foreground">
                               {' '}
-                              ({updatedBy === 'gigahub-sync' ? 'preuzeto iz GigaHuba' : 'uneseno ručno'})
+                              ({updatedBy === 'gigahub-sync' ? 'automatski' : 'uneseno ručno'})
                             </span>
                           </>
                         ) : (
@@ -627,7 +757,7 @@ export function ProductDetailDialog({
                       )}
                     </div>
                     <p className="text-[10px] text-muted-foreground">
-                      Specifikacije iz GigaHuba se ne mijenjaju ručno — dolaze sa sinhronizacijom.
+                      Ova polja se pune automatski; ručno se mijenjaju samo ako ih sam dodaš.
                       {updatedAt ? ` Zadnja izmjena: ${formatDate(updatedAt)} (${relativeTime(updatedAt)}).` : ''}
                     </p>
                   </div>
@@ -671,17 +801,24 @@ export function ProductDetailDialog({
                       />
                     </div>
 
+                    <QuickCalculator
+                      price={typeof product.price === 'number' ? product.price : null}
+                      delivery={delivery ? delivery.amount : 0}
+                      rules={discountRules}
+                    />
+
+
                     {!onStock ? (
                       <div className="rounded-lg border border-[hsl(var(--warning))]/40 bg-[hsl(var(--warning))]/[0.07] p-2">
                         <SectionTitle>Kada se očekuje na stanju</SectionTitle>
                         <p className="text-[12px] font-semibold leading-tight">
                           {gigaMeta?.incoming
                             ? normalizeIncoming(gigaMeta.incoming)
-                            : 'GigaHub trenutno ne prikazuje rok dolaska za ovaj artikal.'}
+                            : 'Trenutno nema podatka o roku dolaska za ovaj artikal.'}
                         </p>
                         <p className="mt-0.5 text-[10px] text-muted-foreground">
                           {gigaMeta?.incoming
-                            ? 'Podatak „Dolasci” iz GigaHuba — datum i količina koja dolazi.'
+                            ? 'Datum i količina koja dolazi na stanje.'
                             : 'Kupcu ne obećavaj rok; ponudi drugu boju, dimenziju ili sličan model.'}
                         </p>
                       </div>
@@ -696,7 +833,7 @@ export function ProductDetailDialog({
                         <span className="text-[10px] text-muted-foreground">
                           {hasWeight
                             ? updatedBy === 'gigahub-sync'
-                              ? 'preuzeto iz GigaHuba'
+                              ? 'automatski'
                               : 'uneseno ručno'
                             : delivery
                               ? 'težina nije unesena — koristi se podrazumijevana iz Postavki'
@@ -773,7 +910,7 @@ export function ProductDetailDialog({
                     </div>
 
                     <div className="overflow-hidden rounded-lg border p-2">
-                      <SectionTitle>Iz GigaHuba</SectionTitle>
+                      <SectionTitle>Interni podaci</SectionTitle>
                       <dl>
                         {gigaMeta?.fiscalCode ? <Pair label="Šifra u kasi" value={gigaMeta.fiscalCode} /> : null}
                         {typeof gigaMeta?.mpc === 'number' ? <Pair label="MPC" value={formatMoney(gigaMeta.mpc)} /> : null}
@@ -791,7 +928,7 @@ export function ProductDetailDialog({
                         ))}
                         {!gigaMeta && !gigaOnlySpecs.length ? (
                           <p className="text-[10.5px] text-muted-foreground">
-                            Nema podataka iz GigaHuba za ovaj artikal.
+                            Nema dodatnih internih podataka za ovaj artikal.
                           </p>
                         ) : null}
                       </dl>

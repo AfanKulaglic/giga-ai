@@ -120,7 +120,7 @@ export function OrderFormSection() {
       {fields.some((f) => f.provisional) ? (
         <p className="rounded-xl border border-[hsl(var(--warning)/0.3)] bg-[hsl(var(--warning)/0.06)] px-3 py-2 text-[11.5px] leading-relaxed text-[hsl(var(--warning))]">
           Neka polja su privremena i nisu potvrđeni GigaHub raspored. Kada dobijete tačnu šemu, uredite labele, redoslijed i
-          obaveznost. Ovdje nema izmišljenih obaveznih polja iz GigaHuba.
+          obaveznost. Ovdje nema izmišljenih obaveznih polja.
         </p>
       ) : null}
 

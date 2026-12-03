@@ -172,7 +172,8 @@ export default function ProductsPage() {
         <div>
           <h1 className="text-[17px] font-semibold tracking-[-0.01em]">Proizvodi</h1>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
-            Katalog GIGA.ba — {total.toLocaleString('bs-BA')} proizvoda u ovom prikazu.
+            Katalog sa sajta GIGA.ba — {total.toLocaleString('bs-BA')} proizvoda. Artikli koji postoje samo u
+            GigaHubu (nisu objavljeni na sajtu) nisu u ovom prikazu.
           </p>
         </div>
         {activeFilters ? (
