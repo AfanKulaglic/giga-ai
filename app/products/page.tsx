@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/client/api';
 import type { Product } from '@/lib/domain/types';
 import { Badge, Button, EmptyState, Input, Spinner } from '@/components/ui/primitives';
 import { ProductDetailDialog } from '@/components/products/product-detail-dialog';
+import { SearchSelect } from '@/components/ui/search-select';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/domain/money';
 
@@ -211,57 +212,36 @@ export default function ProductsPage() {
           ) : null}
         </div>
 
-        <label className="relative">
-          <span className="sr-only">Kategorija</span>
-          <select
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-            className="h-9 max-w-[220px] rounded-lg border bg-background pl-2.5 pr-7 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <option value="">Sve kategorije</option>
-            {categories.map((entry) => (
-              <option key={entry.name} value={entry.name}>
-                {entry.name} ({entry.count})
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-        </label>
+        <SearchSelect
+          value={category}
+          onChange={setCategory}
+          placeholder="Sve kategorije"
+          searchPlaceholder="Traži kategoriju (npr. komod)…"
+          icon={<Package className="h-3.5 w-3.5" />}
+          options={[
+            { value: '', label: 'Sve kategorije', hint: String(total) },
+            ...categories.map((entry) => ({ value: entry.name, label: entry.name, hint: String(entry.count) })),
+          ]}
+          className="w-[190px] shrink-0"
+        />
 
-        <label className="relative">
-          <span className="sr-only">Sortiraj po</span>
-          <select
-            value={sort}
-            onChange={(event) => setSort(event.target.value)}
-            className="h-9 rounded-lg border bg-background pl-7 pr-7 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {SORTS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <ArrowDownWideNarrow className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-        </label>
+        <SearchSelect
+          value={sort}
+          onChange={setSort}
+          searchPlaceholder="Traži način sortiranja…"
+          icon={<ArrowDownWideNarrow className="h-3.5 w-3.5" />}
+          options={SORTS}
+          className="w-[180px] shrink-0"
+        />
 
-        <label className="relative">
-          <span className="sr-only">Zatim po</span>
-          <select
-            value={then}
-            onChange={(event) => setThen(event.target.value)}
-            className="h-9 rounded-lg border bg-background pl-7 pr-7 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            title="Drugi kriterij — kombinuje se sa prvim"
-          >
-            {THENS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <Filter className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-        </label>
+        <SearchSelect
+          value={then}
+          onChange={setThen}
+          searchPlaceholder="Traži drugi kriterij…"
+          icon={<Filter className="h-3.5 w-3.5" />}
+          options={THENS.map((option) => ({ value: option.value, label: option.label || 'bez drugog kriterija' }))}
+          className="w-[172px] shrink-0"
+        />
 
         <button
           onClick={() => setInStockOnly((value) => !value)}
@@ -319,13 +299,13 @@ export default function ProductsPage() {
                     onClick={() => openProduct(product.id)}
                     className="group flex h-full w-full flex-col overflow-hidden rounded-xl border bg-background text-left transition-colors hover:border-primary/40 hover:shadow-sm"
                   >
-                    <span className="relative grid h-[124px] w-full place-items-center overflow-hidden bg-surface">
+                    <span className="relative grid h-[150px] w-full place-items-center overflow-hidden bg-surface">
                       {product.images?.[0] ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={product.images[0]}
                           alt=""
-                          className="h-full w-full object-contain transition-transform group-hover:scale-[1.03]"
+                          className="max-h-full max-w-full object-contain p-1"
                           loading="lazy"
                         />
                       ) : (
