@@ -62,6 +62,13 @@ function stockBadge(product: Product) {
   return { label: 'Nije potvrđeno', tone: 'amber' as const };
 }
 
+/** GigaHub nekad pise "25.12/2026" — prikazuje se kao "25.12.2026". */
+const normalizeIncoming = (value: string | null | undefined): string =>
+  String(value ?? '')
+    .replace(/(d{1,2}.d{1,2})[/](d{4})/g, '$1.$2')
+    .replace(/s*-s*/g, ' · ')
+    .trim();
+
 const num = (value: number | null | undefined): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 
@@ -326,7 +333,7 @@ export function ProductDetailDialog({
             <Spinner className="h-5 w-5" />
           </div>
         ) : (
-          <div className="flex h-[min(86vh,780px)] flex-col">
+          <div className="flex max-h-[min(88vh,820px)] min-h-[420px] flex-col">
             {/* --- zaglavlje: naziv, oznake i akcije --- */}
             <header className="flex items-start gap-3 border-b px-4 py-2.5">
               <div className="min-w-0 flex-1">
@@ -517,11 +524,11 @@ export function ProductDetailDialog({
                   </div>
                 </div>
               ) : (
-                <div className="grid h-full min-h-0 grid-cols-[minmax(0,255px)_minmax(0,1.2fr)_minmax(0,1fr)] gap-3">
+                <div className="grid min-h-0 grid-cols-[minmax(0,255px)_minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-3">
                   {/* Kolona 1: slike + osnovno */}
-                  <div className="flex min-h-0 flex-col gap-2 overflow-hidden">
+                  <div className="flex flex-col gap-2">
                     <ImagesPanel product={product} />
-                    <div className="min-h-0 overflow-hidden rounded-lg border p-2">
+                    <div className="overflow-hidden rounded-lg border p-2">
                       <SectionTitle icon={<Boxes className="h-3 w-3" />}>Osnovno</SectionTitle>
                       <dl>
                         <Pair label="SKU" value={product.sku ?? '—'} />
@@ -534,7 +541,7 @@ export function ProductDetailDialog({
                   </div>
 
                   {/* Kolona 2: cijena, dostava, težina, dimenzije, opis */}
-                  <div className="flex min-h-0 flex-col gap-2 overflow-hidden">
+                  <div className="flex flex-col gap-2">
                     <div className="grid grid-cols-3 gap-1.5">
                       <Kpi label="Cijena" value={formatMoney(product.price)} hint="bez dostave" />
                       <Kpi
@@ -559,7 +566,7 @@ export function ProductDetailDialog({
                         <SectionTitle>Kada se očekuje na stanju</SectionTitle>
                         <p className="text-[12px] font-semibold leading-tight">
                           {gigaMeta?.incoming
-                            ? gigaMeta.incoming
+                            ? normalizeIncoming(gigaMeta.incoming)
                             : 'GigaHub trenutno ne prikazuje rok dolaska za ovaj artikal.'}
                         </p>
                         <p className="mt-0.5 text-[10px] text-muted-foreground">
@@ -629,7 +636,7 @@ export function ProductDetailDialog({
                       ) : null}
                     </div>
 
-                    <div className="min-h-0 overflow-hidden rounded-lg border p-2">
+                    <div className="overflow-hidden rounded-lg border p-2">
                       <SectionTitle>Opis</SectionTitle>
                       <p className="line-clamp-6 text-[10.5px] leading-[1.35] text-foreground/80">
                         {(product.shortDescription || product.descriptionHtml || 'Opis nije objavljen na sajtu.')
@@ -641,8 +648,8 @@ export function ProductDetailDialog({
                   </div>
 
                   {/* Kolona 3: specifikacije, GigaHub, varijante */}
-                  <div className="flex min-h-0 flex-col gap-2 overflow-hidden">
-                    <div className="min-h-0 flex-1 overflow-hidden rounded-lg border p-2">
+                  <div className="flex flex-col gap-2">
+                    <div className="overflow-hidden rounded-lg border p-2">
                       <SectionTitle>Specifikacije sa sajta</SectionTitle>
                       {specs.length ? (
                         <dl>
@@ -655,12 +662,12 @@ export function ProductDetailDialog({
                       )}
                     </div>
 
-                    <div className="min-h-0 flex-1 overflow-hidden rounded-lg border p-2">
+                    <div className="overflow-hidden rounded-lg border p-2">
                       <SectionTitle>Iz GigaHuba</SectionTitle>
                       <dl>
                         {gigaMeta?.fiscalCode ? <Pair label="Šifra u kasi" value={gigaMeta.fiscalCode} /> : null}
                         {typeof gigaMeta?.mpc === 'number' ? <Pair label="MPC" value={formatMoney(gigaMeta.mpc)} /> : null}
-                        {gigaMeta?.incoming ? <Pair label="Dolasci" value={gigaMeta.incoming} /> : null}
+                        {gigaMeta?.incoming ? <Pair label="Dolasci" value={normalizeIncoming(gigaMeta.incoming)} /> : null}
                         {gigaMeta?.reservations ? (
                           <Pair
                             label="Rezervacije"
@@ -680,7 +687,7 @@ export function ProductDetailDialog({
                       </dl>
                     </div>
 
-                    <div className="min-h-0 overflow-hidden rounded-lg border p-2">
+                    <div className="overflow-hidden rounded-lg border p-2">
                       <SectionTitle>Varijante</SectionTitle>
                       {product.variants?.length ? (
                         <dl>
@@ -726,7 +733,7 @@ function ImagesPanel({ product }: { product: Product }) {
   const images = product.images ?? [];
   return (
     <div className="flex min-h-0 flex-col gap-1.5">
-      <div className="grid h-[150px] place-items-center overflow-hidden rounded-lg border bg-surface">
+      <div className="grid h-[172px] place-items-center overflow-hidden rounded-lg border bg-surface">
         {images[0] ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={images[0]} alt="" className="h-full w-full object-contain" loading="lazy" />
@@ -742,7 +749,7 @@ function ImagesPanel({ product }: { product: Product }) {
               key={src}
               src={src}
               alt=""
-              className="h-[52px] w-full rounded border object-cover"
+              className="h-[62px] w-full rounded border object-cover"
               loading="lazy"
             />
           ))}
