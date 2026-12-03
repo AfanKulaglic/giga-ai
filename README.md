@@ -67,7 +67,7 @@ AUTH_MODE=local          # jedan agent, bez login ekrana
 
 | Vrijednost | Ponašanje |
 |---|---|
-| `password` (podrazumijevano) | jedna zajednička šifra iz `APP_PASSWORD` (default `2026`) |
+| `password` (podrazumijevano) | jedna zajednička šifra iz `APP_PASSWORD` |
 | `firebase` | pravi nalozi — Email/Password prijava + `AUTHORIZED_EMAILS` |
 | `local` | bez prijave (samo za potpuno privatan računar) |
 

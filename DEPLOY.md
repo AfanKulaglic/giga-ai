@@ -46,7 +46,7 @@ Alternativa sa tri odvojena polja (tada `\n` mora ostati zapisano kao `\n`):
 
 | Varijabla | Vrijednost |
 |---|---|
-| `APP_PASSWORD` | tvoja šifra (npr. `2026`) |
+| `APP_PASSWORD` | tvoja šifra (trenutno postavljena u `.env.local`) |
 | `AUTH_SECRET` | nasumičan string, npr. `openssl rand -base64 32` |
 | `AUTH_MODE` | `password` |
 | `AI_PROVIDER` | `gemini` |
