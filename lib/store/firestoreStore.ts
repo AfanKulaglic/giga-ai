@@ -396,6 +396,43 @@ export class FirestoreStore implements Store {
     return snap.data().count;
   }
 
+  async additionalSnapshot(): Promise<Record<string, ProductAdditionalData>> {
+    const { db } = await this.ctx();
+    const snap = await db.collection(COL.additional).get();
+    const out: Record<string, ProductAdditionalData> = {};
+    snap.forEach((doc) => {
+      out[doc.id] = doc.data() as ProductAdditionalData;
+    });
+    return out;
+  }
+
+  async incrementProductView(productId: string): Promise<void> {
+    try {
+      const { db } = await this.ctx();
+      const ref = db.collection(COL.meta).doc(`view_${productId}`);
+      const snap = await ref.get();
+      const count = Number((snap.data() as { count?: number } | undefined)?.count ?? 0) + 1;
+      await ref.set({ count, lastAt: new Date().toISOString() });
+    } catch {
+      // ignore
+    }
+  }
+
+  async getProductViews(): Promise<Record<string, number>> {
+    try {
+      const { db } = await this.ctx();
+      const snap = await db.collection(COL.meta).get();
+      const out: Record<string, number> = {};
+      snap.forEach((doc) => {
+        if (!doc.id.startsWith('view_')) return;
+        out[doc.id.slice(5)] = Number((doc.data() as { count?: number }).count ?? 0);
+      });
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
   async getProductAdditional(productId: string): Promise<ProductAdditionalData | null> {
     const { db } = await this.ctx();
     const snap = await db.collection(COL.additional).doc(productId).get();

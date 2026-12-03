@@ -82,6 +82,7 @@ const P = {
   settings: 'giga_settings',
   products: 'giga_products',
   additional: 'giga_additional',
+  productViews: 'giga_productViews',
   runs: 'giga_runs',
   audit: 'giga_audit',
   meta: 'giga_meta',
@@ -537,6 +538,33 @@ export class RtdbStore implements Store {
 
   async countProducts(): Promise<number> {
     return (await this.catalog()).length;
+  }
+
+  async additionalSnapshot(): Promise<Record<string, ProductAdditionalData>> {
+    return this.additionalMap();
+  }
+
+  async incrementProductView(productId: string): Promise<void> {
+    try {
+      const ref = await this.ref(`${P.productViews}/${productId}`);
+      await ref.transaction((current: { count?: number; lastAt?: string } | null) => ({
+        count: (current?.count ?? 0) + 1,
+        lastAt: new Date().toISOString(),
+      }));
+    } catch {
+      // Brojanje otvaranja nikad ne smije blokirati prikaz proizvoda.
+    }
+  }
+
+  async getProductViews(): Promise<Record<string, number>> {
+    try {
+      const raw = (await this.readValue<Record<string, { count?: number }>>(P.productViews)) ?? {};
+      const out: Record<string, number> = {};
+      for (const [id, value] of Object.entries(raw)) out[id] = Number(value?.count ?? 0);
+      return out;
+    } catch {
+      return {};
+    }
   }
 
   async getProductAdditional(productId: string): Promise<ProductAdditionalData | null> {

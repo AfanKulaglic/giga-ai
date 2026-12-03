@@ -1,43 +1,16 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
-import {
-  Boxes,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  ImageOff,
-  Lock,
-  Package,
-  PackageX,
-  Plus,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ArrowDownWideNarrow, Check, ChevronDown, Filter, ImageOff, Package, PackageX, RefreshCw, Search, X } from 'lucide-react';
 import { apiFetch } from '@/lib/client/api';
-import type { AdditionalProductField, Product, ProductAdditionalData } from '@/lib/domain/types';
-import { Badge, Button, EmptyState, Field, Input, Spinner, Textarea } from '@/components/ui/primitives';
+import type { Product } from '@/lib/domain/types';
+import { Badge, Button, EmptyState, Input, Spinner } from '@/components/ui/primitives';
 import { ProductDetailDialog } from '@/components/products/product-detail-dialog';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/domain/money';
-import { formatDate, relativeTime } from '@/lib/utils';
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 36;
 
-/** "12,5" i "12.5" daju isti broj; prazno polje je null. */
-function parseDecimal(raw: string): number | null {
-  const cleaned = raw.replace(',', '.').trim();
-  if (!cleaned) return null;
-  const value = Number(cleaned);
-  return Number.isFinite(value) ? value : null;
-}
-
-type Row = AdditionalProductField & { tempId: string };
-
-/** Lista proizvoda dolazi sa težinom i dimenzijama, da se odmah vidi šta nedostaje. */
 type DeliveryInfo = {
   billableWeightKg: number;
   upToKg: number;
@@ -48,43 +21,33 @@ type DeliveryInfo = {
 
 type ProductRow = Product & {
   weightKg?: number | null;
-  dimensionsCm?: { lengthCm: number | null; widthCm: number | null; heightCm: number | null } | null;
   delivery?: DeliveryInfo | null;
-  gigahubOnly?: boolean;
+  views?: number;
 };
 
-const hasWeightValue = (value: number | null | undefined): boolean =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0;
+const SORTS: { value: string; label: string }[] = [
+  { value: 'views', label: 'Najčešće otvarano' },
+  { value: 'price_asc', label: 'Cijena: rastuće' },
+  { value: 'price_desc', label: 'Cijena: opadajuće' },
+  { value: 'name', label: 'Naziv (A–Ž)' },
+  { value: 'weight', label: 'Težina: lakše prvo' },
+  { value: 'stock', label: 'Na stanju prvo' },
+];
 
-const hasDimensionsValue = (
-  dims: { lengthCm: number | null; widthCm: number | null; heightCm: number | null } | null | undefined,
-): boolean => Boolean(dims && [dims.lengthCm, dims.widthCm, dims.heightCm].some((v) => typeof v === 'number' && v > 0));
+const THENS: { value: string; label: string }[] = [
+  { value: '', label: 'bez drugog kriterija' },
+  { value: 'price_asc', label: 'cijena rastuće' },
+  { value: 'price_desc', label: 'cijena opadajuće' },
+  { value: 'name', label: 'naziv' },
+  { value: 'weight', label: 'težina' },
+];
 
-function dimensionsLabel(
-  dims: { lengthCm: number | null; widthCm: number | null; heightCm: number | null } | null | undefined,
-): string {
-  if (!dims) return '';
-  const parts = [dims.lengthCm, dims.widthCm, dims.heightCm].filter((v): v is number => typeof v === 'number' && v > 0);
-  return parts.length ? `${parts.join(' × ')} cm` : '';
-}
-
-const newRow = (): Row => ({
-  tempId: Math.random().toString(36).slice(2),
-  fieldName: '',
-  value: '',
-  unit: null,
-  note: null,
-  addedAt: new Date().toISOString(),
-  addedBy: 'local',
-});
-
-function stockLabel(product: Product) {
+const stockOf = (product: Product) => {
   const status = product.availability?.status;
   if (status === 'in_stock') return { label: 'Na stanju', tone: 'green' as const };
-  if (status === 'out_of_stock') return { label: 'Nema na stanju', tone: 'red' as const };
-  if (status === 'unknown' || status === 'not_verified') return { label: 'Nije potvrđeno', tone: 'amber' as const };
+  if (status === 'out_of_stock') return { label: 'Nema', tone: 'red' as const };
   return { label: 'Nije potvrđeno', tone: 'amber' as const };
-}
+};
 
 export default function ProductsPage() {
   const { toast } = useToast();
@@ -92,75 +55,149 @@ export default function ProductsPage() {
     typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? ''),
   );
   const [debounced, setDebounced] = React.useState('');
-  const [products, setProducts] = React.useState<Product[] | null>(null);
-  const [total, setTotal] = React.useState(0);
-  const [offset, setOffset] = React.useState(0);
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
+  const [category, setCategory] = React.useState('');
+  const [sort, setSort] = React.useState('views');
+  const [then, setThen] = React.useState('');
+  const [inStockOnly, setInStockOnly] = React.useState(false);
 
+  const [items, setItems] = React.useState<ProductRow[]>([]);
+  const [total, setTotal] = React.useState(0);
+  const [hasMore, setHasMore] = React.useState(false);
+  const [loading, setLoading] = React.useState(true);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
-  /** Poslije cuvanja u modalu lista se osvjezi (tezina/dostava se promijene). */
+  const [categories, setCategories] = React.useState<{ name: string; count: number }[]>([]);
   const [reloadKey, setReloadKey] = React.useState(0);
 
+  const sentinel = React.useRef<HTMLDivElement | null>(null);
+  /** Sprječava dvostruko učitavanje iste stranice. */
+  const loadingRef = React.useRef(false);
+
   React.useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query.trim()), 300);
+    const timer = setTimeout(() => setDebounced(query.trim()), 250);
     return () => clearTimeout(timer);
   }, [query]);
 
   React.useEffect(() => {
-    setOffset(0);
-  }, [debounced]);
+    void (async () => {
+      try {
+        const data = await apiFetch<{ categories: { name: string; count: number }[] }>('/api/products/facets');
+        setCategories(data.categories ?? []);
+      } catch {
+        setCategories([]);
+      }
+    })();
+  }, []);
 
+  const buildUrl = React.useCallback(
+    (offset: number) => {
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset), sort });
+      if (debounced) params.set('q', debounced);
+      if (category) params.set('category', category);
+      if (then) params.set('then', then);
+      if (inStockOnly) params.set('inStock', '1');
+      return `/api/products?${params.toString()}`;
+    },
+    [debounced, category, then, inStockOnly, sort],
+  );
+
+  // Prva stranica (i svaka promjena filtera) — uvijek od nule.
   React.useEffect(() => {
     let cancelled = false;
+    loadingRef.current = true;
     setLoading(true);
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
-    if (debounced) params.set('q', debounced);
-    apiFetch<{ products: Product[]; total: number }>(`/api/products?${params.toString()}`)
+    apiFetch<{ products: ProductRow[]; total: number; hasMore: boolean }>(buildUrl(0))
       .then((data) => {
         if (cancelled) return;
-        setProducts(data.products);
-        setTotal(data.total);
+        setItems(data.products ?? []);
+        setTotal(data.total ?? 0);
+        setHasMore(Boolean(data.hasMore));
         setError(null);
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message);
       })
       .finally(() => {
+        loadingRef.current = false;
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [debounced, offset, reloadKey]);
+  }, [buildUrl, reloadKey]);
 
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.floor(offset / PAGE_SIZE) + 1;
+  // Beskonačno učitavanje: kad se stigne do dna, dodaje se još proizvoda.
+  React.useEffect(() => {
+    const node = sentinel.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting || loadingRef.current || !hasMore) return;
+        loadingRef.current = true;
+        setLoadingMore(true);
+        apiFetch<{ products: ProductRow[]; hasMore: boolean; total: number }>(buildUrl(items.length))
+          .then((data) => {
+            setItems((prev) => {
+              const seen = new Set(prev.map((item) => item.id));
+              return [...prev, ...(data.products ?? []).filter((item) => !seen.has(item.id))];
+            });
+            setHasMore(Boolean(data.hasMore));
+            setTotal(data.total ?? 0);
+          })
+          .catch(() => setHasMore(false))
+          .finally(() => {
+            loadingRef.current = false;
+            setLoadingMore(false);
+          });
+      },
+      { rootMargin: '600px 0px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [buildUrl, hasMore, items.length]);
+
+  const openProduct = React.useCallback((id: string) => {
+    setSelectedId(id);
+    // Otvaranje se broji — po tome radi podrazumijevani redoslijed.
+    void apiFetch(`/api/products/${id}/view`, { method: 'POST' }).catch(() => {});
+  }, []);
+
+  const activeFilters = [debounced, category, inStockOnly ? 'samo na stanju' : ''].filter(Boolean).length;
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-3 py-5 sm:px-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="mx-auto w-full max-w-[1600px] px-3 py-4 sm:px-5">
+      <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.02em]">Proizvodi</h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            Katalog GIGA.ba — detalji, specifikacije i tvoji dodaci koji nisu na sajtu.
+          <h1 className="text-[17px] font-semibold tracking-[-0.01em]">Proizvodi</h1>
+          <p className="mt-0.5 text-[12px] text-muted-foreground">
+            Katalog GIGA.ba — {total.toLocaleString('bs-BA')} proizvoda u ovom prikazu.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge tone="neutral">
-            <Boxes className="h-3 w-3" /> {total} proizvoda
-          </Badge>
-        </div>
+        {activeFilters ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setQuery('');
+              setCategory('');
+              setInStockOnly(false);
+            }}
+          >
+            <X className="h-3.5 w-3.5" /> Očisti filtere ({activeFilters})
+          </Button>
+        ) : null}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[240px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      {/* --- traka: pretraga + filteri + sortiranje (kombinovanje kriterija) --- */}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(event) => setQuery(event.target.value)}
             placeholder="Traži po nazivu, SKU ili kategoriji…"
-            className="pl-9"
+            className="pl-8"
             aria-label="Pretraga proizvoda"
           />
           {query ? (
@@ -173,101 +210,168 @@ export default function ProductsPage() {
             </button>
           ) : null}
         </div>
-        {debounced ? <Badge tone="blue">Rezultati za „{debounced}"</Badge> : null}
-        {loading && products?.length ? (
-          <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
-            <Spinner className="h-3 w-3" /> tražim…
-          </span>
-        ) : null}
+
+        <label className="relative">
+          <span className="sr-only">Kategorija</span>
+          <select
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            className="h-9 max-w-[220px] rounded-lg border bg-background pl-2.5 pr-7 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <option value="">Sve kategorije</option>
+            {categories.map((entry) => (
+              <option key={entry.name} value={entry.name}>
+                {entry.name} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        </label>
+
+        <label className="relative">
+          <span className="sr-only">Sortiraj po</span>
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value)}
+            className="h-9 rounded-lg border bg-background pl-7 pr-7 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {SORTS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <ArrowDownWideNarrow className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        </label>
+
+        <label className="relative">
+          <span className="sr-only">Zatim po</span>
+          <select
+            value={then}
+            onChange={(event) => setThen(event.target.value)}
+            className="h-9 rounded-lg border bg-background pl-7 pr-7 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            title="Drugi kriterij — kombinuje se sa prvim"
+          >
+            {THENS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <Filter className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        </label>
+
+        <button
+          onClick={() => setInStockOnly((value) => !value)}
+          className={
+            'inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] transition-colors ' +
+            (inStockOnly ? 'border-primary/50 bg-primary/10 font-medium' : 'bg-background hover:bg-muted/60')
+          }
+          aria-pressed={inStockOnly}
+        >
+          {inStockOnly ? <Check className="h-3.5 w-3.5" /> : <Package className="h-3.5 w-3.5" />} Samo na stanju
+        </button>
+
+        <Button variant="ghost" size="icon" aria-label="Osvježi" onClick={() => setReloadKey((value) => value + 1)}>
+          <RefreshCw className="h-3.5 w-3.5" />
+        </Button>
       </div>
 
-      <div className={'mt-4 overflow-hidden rounded-xl border bg-background transition-opacity' + (loading && products?.length ? ' opacity-60' : '')}>
-        {loading && !products?.length ? (
-          <div className="flex items-center justify-center py-16">
+      {debounced || category ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {debounced ? <Badge tone="blue">„{debounced}"</Badge> : null}
+          {category ? <Badge tone="neutral">{category}</Badge> : null}
+          {loading ? (
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+              <Spinner className="h-3 w-3" /> tražim…
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* --- grid: više proizvoda, veće slike --- */}
+      <div className="mt-3">
+        {error ? (
+          <div className="rounded-xl border px-4 py-10 text-center text-[13px] text-danger">{error}</div>
+        ) : loading && !items.length ? (
+          <div className="flex items-center justify-center py-20">
             <Spinner className="h-5 w-5" />
           </div>
-        ) : error ? (
-          <div className="px-4 py-10 text-center text-[13px] text-danger">{error}</div>
-        ) : !products?.length ? (
+        ) : !items.length ? (
           <EmptyState
             icon={<Package className="h-5 w-5" />}
-            title={debounced ? 'Nema rezultata' : 'Katalog je prazan'}
-            description={
-              debounced
-                ? 'Probaj drugi naziv ili SKU. Katalog se puni komandom npm run scraper:sync.'
-                : 'Pokreni npm run scraper:sync da uvezeš proizvode sa giga.ba.'
-            }
+            title="Nema rezultata"
+            description="Probaj drugi naziv, kategoriju ili isključi filter „samo na stanju”."
           />
         ) : (
-          <ul className="divide-y">
-            {products.map((product) => {
-              const stock = stockLabel(product);
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            {items.map((product) => {
+              const stock = stockOf(product);
+              const totalPrice =
+                typeof product.price === 'number' && product.delivery
+                  ? product.price + product.delivery.amount
+                  : null;
               return (
                 <li key={product.id}>
                   <button
-                    onClick={() => setSelectedId(product.id)}
-                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/60"
+                    onClick={() => openProduct(product.id)}
+                    className="group flex h-full w-full flex-col overflow-hidden rounded-xl border bg-background text-left transition-colors hover:border-primary/40 hover:shadow-sm"
                   >
-                    <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border bg-surface">
+                    <span className="relative grid h-[124px] w-full place-items-center overflow-hidden bg-surface">
                       {product.images?.[0] ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={product.images[0]} alt="" className="h-full w-full object-cover" loading="lazy" />
+                        <img
+                          src={product.images[0]}
+                          alt=""
+                          className="h-full w-full object-contain transition-transform group-hover:scale-[1.03]"
+                          loading="lazy"
+                        />
                       ) : (
-                        <ImageOff className="h-4 w-4 text-muted-foreground" />
+                        <ImageOff className="h-5 w-5 text-muted-foreground" />
+                      )}
+                      <span className="absolute left-1.5 top-1.5">
+                        <Badge tone={stock.tone}>
+                          {stock.tone === 'green' ? <Check className="h-3 w-3" /> : <PackageX className="h-3 w-3" />}
+                          {stock.label}
+                        </Badge>
+                      </span>
+                      {(product as ProductRow).delivery ? null : (
+                        <span className="absolute right-1.5 top-1.5">
+                          <Badge tone="amber" title="Težina nije unesena — koristi se podrazumijevana">
+                            bez tež.
+                          </Badge>
+                        </span>
                       )}
                     </span>
 
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        <span className="truncate text-[13.5px] font-medium">{product.name}</span>
-                        {product.discountPercent ? (
-                          <Badge tone="amber">-{Math.round(product.discountPercent)}%</Badge>
-                        ) : null}
-                        {hasWeightValue((product as ProductRow).weightKg) ? null : (
-                          <Badge tone="red" className="shrink-0" title="Dostava se ne može izračunati bez težine">
-                            bez težine
-                          </Badge>
-                        )}
-                        {hasDimensionsValue((product as ProductRow).dimensionsCm) ? null : (
-                          <Badge tone="red" className="shrink-0" title="Dimenzije nisu unesene u sistem">
-                            bez dimenzija
-                          </Badge>
-                        )}
-                      </span>
-                      <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-muted-foreground">
-                        {product.sku ? <span className="font-mono">{product.sku}</span> : <span>bez SKU</span>}
-                        {hasWeightValue((product as ProductRow).weightKg) ? (
-                          <span>· {(product as ProductRow).weightKg} kg</span>
-                        ) : (product as ProductRow).delivery ? (
-                          <span>· težina nije unesena (računa se {(product as ProductRow).delivery!.billableWeightKg} kg)</span>
-                        ) : null}
-                        {product.brand ? <span>· {product.brand}</span> : null}
-                        {product.category ? <span>· {product.category}</span> : null}
-                      </span>
-                    </span>
-
-                    <span className="hidden shrink-0 text-right sm:block">
-                      <span className="block text-[13px] font-semibold tabular-nums">
+                    <span className="flex min-h-0 flex-1 flex-col gap-0.5 p-2">
+                      <span className="line-clamp-2 text-[12px] font-medium leading-[1.25]">{product.name}</span>
+                      <span className="mt-auto block text-[13px] font-semibold tabular-nums">
                         {formatMoney(product.price)}
+                        {(product as ProductRow).delivery ? (
+                          <span className="ml-1 text-[10.5px] font-normal text-muted-foreground">
+                            + dov. {formatMoney((product as ProductRow).delivery!.amount)}
+                          </span>
+                        ) : null}
                       </span>
-                      {(product as ProductRow).delivery ? (
-                        <span className="block text-[11px] text-muted-foreground tabular-nums">
-                          dostava {formatMoney((product as ProductRow).delivery!.amount)}
+                      <span className="flex items-center justify-between text-[10px] text-muted-foreground">
+                        <span className="tabular-nums">
+                          {(product as ProductRow).weightKg
+                            ? `${(product as ProductRow).weightKg} kg`
+                            : (product as ProductRow).delivery
+                              ? `≈${(product as ProductRow).delivery!.billableWeightKg} kg`
+                              : '—'}
                         </span>
-                      ) : null}
-                      {product.compareAtPrice && product.price && product.compareAtPrice > product.price ? (
-                        <span className="block text-[11px] text-muted-foreground line-through tabular-nums">
-                          {formatMoney(product.compareAtPrice)}
+                        <span className="truncate font-mono">{product.sku ?? '—'}</span>
+                      </span>
+                      {totalPrice !== null ? (
+                        <span className="block text-[10px] text-muted-foreground tabular-nums">
+                          ukupno {formatMoney(totalPrice)}
                         </span>
                       ) : null}
                     </span>
-
-                    <Badge tone={stock.tone} className="hidden md:inline-flex">
-                      {stock.tone === 'green' ? <Check className="h-3 w-3" /> : <PackageX className="h-3 w-3" />}
-                      {stock.label}
-                    </Badge>
-
-                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                   </button>
                 </li>
               );
@@ -276,40 +380,24 @@ export default function ProductsPage() {
         )}
       </div>
 
-      {total > PAGE_SIZE ? (
-        <div className="mt-3 flex items-center justify-between text-[12px] text-muted-foreground">
-          <span>
-            {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} od {total}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={page <= 1 || loading}
-              onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-            >
-              <ChevronLeft className="h-3.5 w-3.5" /> Prethodna
-            </Button>
-            <span className="px-1 tabular-nums">
-              {page} / {pages}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={page >= pages || loading}
-              onClick={() => setOffset(offset + PAGE_SIZE)}
-            >
-              Sljedeća <ChevronRight className="h-3.5 w-3.5" />
-            </Button>
-          </div>
+      {/* senzor za beskonačno učitavanje */}
+      <div ref={sentinel} className="h-10" />
+      {loadingMore ? (
+        <div className="flex items-center justify-center py-3 text-[11.5px] text-muted-foreground">
+          <Spinner className="mr-1.5 h-3.5 w-3.5" /> učitavam još…
         </div>
+      ) : null}
+      {!hasMore && items.length ? (
+        <p className="py-3 text-center text-[11px] text-muted-foreground">
+          To je sve — {items.length.toLocaleString('bs-BA')} prikazanih.
+        </p>
       ) : null}
 
       <ProductDetailDialog
         productId={selectedId}
         onClose={() => setSelectedId(null)}
         onSaved={() => setReloadKey((value) => value + 1)}
-        onOpenProduct={(id) => setSelectedId(id)}
+        onOpenProduct={(id) => openProduct(id)}
       />
     </div>
   );

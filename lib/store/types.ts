@@ -80,6 +80,11 @@ export interface Store {
   searchProducts(query: string, limit?: number): Promise<Product[]>;
   listProducts(limit: number, offset?: number): Promise<Product[]>;
   countProducts(): Promise<number>;
+  /** Svi dodatni podaci odjednom (tezina, dimenzije) — za liste i pretrage. */
+  additionalSnapshot(): Promise<Record<string, ProductAdditionalData>>;
+  /** Koliko puta je agent otvorio proizvod — osnov za podrazumijevani redoslijed. */
+  incrementProductView(productId: string): Promise<void>;
+  getProductViews(): Promise<Record<string, number>>;
   getProductAdditional(productId: string): Promise<ProductAdditionalData | null>;
   saveProductAdditional(data: ProductAdditionalData): Promise<ProductAdditionalData>;
   searchProductsWithAdditional(query: string, limit?: number): Promise<{ product: Product; additional: ProductAdditionalData | null }[]>;

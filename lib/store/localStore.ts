@@ -411,6 +411,31 @@ export class LocalStore implements Store {
     return Object.keys(this.db.products).length;
   }
 
+  async additionalSnapshot(): Promise<Record<string, ProductAdditionalData>> {
+    await this.load();
+    return this.db.productAdditional ?? {};
+  }
+
+  async incrementProductView(productId: string): Promise<void> {
+    await this.load();
+    const db = this.db as unknown as { productViews?: Record<string, { count: number; lastAt: string }> };
+    db.productViews = db.productViews ?? {};
+    const current = db.productViews[productId];
+    db.productViews[productId] = {
+      count: (current?.count ?? 0) + 1,
+      lastAt: new Date().toISOString(),
+    };
+    await this.persist();
+  }
+
+  async getProductViews(): Promise<Record<string, number>> {
+    await this.load();
+    const db = this.db as unknown as { productViews?: Record<string, { count: number }> };
+    const out: Record<string, number> = {};
+    for (const [id, value] of Object.entries(db.productViews ?? {})) out[id] = Number(value?.count ?? 0);
+    return out;
+  }
+
   async getProductAdditional(productId: string): Promise<ProductAdditionalData | null> {
     await this.load();
     return this.db.productAdditional[productId] ?? null;

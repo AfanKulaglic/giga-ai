@@ -2,51 +2,130 @@ import { requireAuth } from '@/lib/api/auth';
 import { jsonError, ok } from '@/lib/api/errors';
 import { getStore } from '@/lib/store';
 import { deliveryForWeight } from '@/lib/domain/weightDelivery';
+import { searchProductCatalog } from '@/lib/domain/productSearch';
+import type { Product, ProductAdditionalData } from '@/lib/domain/types';
 
 export const dynamic = 'force-dynamic';
+
+type SortKey = 'views' | 'price_asc' | 'price_desc' | 'name' | 'weight' | 'stock';
+
+interface Row {
+  product: Product;
+  additional: ProductAdditionalData | null;
+  views: number;
+  weightKg: number | null;
+  price: number | null;
+  inStock: boolean;
+}
+
+function compare(a: Row, b: Row, key: SortKey): number {
+  switch (key) {
+    case 'price_asc':
+      return (a.price ?? Number.MAX_SAFE_INTEGER) - (b.price ?? Number.MAX_SAFE_INTEGER);
+    case 'price_desc':
+      return (b.price ?? -1) - (a.price ?? -1);
+    case 'weight':
+      return (a.weightKg ?? Number.MAX_SAFE_INTEGER) - (b.weightKg ?? Number.MAX_SAFE_INTEGER);
+    case 'stock':
+      return Number(b.inStock) - Number(a.inStock);
+    case 'views':
+      return b.views - a.views;
+    case 'name':
+    default:
+      return (a.product.name ?? '').localeCompare(b.product.name ?? '', 'bs');
+  }
+}
+
+/** Sortirana lista se pamti 60 s — listanje i "još" su tada trenutni. */
+const resultCache = new Map<string, { at: number; rows: Row[] }>();
+const RESULT_TTL_MS = 60_000;
 
 export async function GET(req: Request) {
   try {
     const auth = await requireAuth(req);
     const url = new URL(req.url);
     const q = (url.searchParams.get('q') ?? '').trim();
-    const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit') ?? '20')));
+    const category = (url.searchParams.get('category') ?? '').trim();
+    const inStockOnly = url.searchParams.get('inStock') === '1';
+    const limit = Math.min(60, Math.max(1, Number(url.searchParams.get('limit') ?? '24')));
     const offset = Math.max(0, Number(url.searchParams.get('offset') ?? '0'));
+    const primary = (url.searchParams.get('sort') ?? 'views') as SortKey;
+    const secondParam = url.searchParams.get('then') ?? '';
+    const second = (['price_asc', 'price_desc', 'name', 'weight'].includes(secondParam)
+      ? secondParam
+      : null) as SortKey | null;
+
+    const cacheKey = [q, category, inStockOnly ? '1' : '0', primary, second ?? ''].join('|');
+    const cached = resultCache.get(cacheKey);
     const store = getStore();
-    // Dostava se u listi računa odmah, da se uz cijenu vidi i njen iznos (R34).
+    // Dostava se računa odmah, da se uz cijenu vidi i njen iznos (R34).
     const settings = await store.getSettings(auth.userId);
     const calculator = settings.calculator;
-
-    if (q) {
-      const matches = await store.searchProductsWithAdditional(q, limit);
+    if (cached && Date.now() - cached.at < RESULT_TTL_MS) {
+      const page = cached.rows.slice(offset, offset + limit);
       return ok({
-        products: matches.map((m) => ({
-          ...m.product,
-          additionalFields: m.additional?.fields ?? [],
-          weightKg: m.additional?.weightKg ?? null,
-          dimensionsCm: m.additional?.dimensionsCm ?? null,
-          delivery: deliveryForWeight(m.additional?.weightKg, calculator),
+        products: page.map((row) => ({
+          ...row.product,
+          additionalFields: row.additional?.fields ?? [],
+          weightKg: row.weightKg,
+          dimensionsCm: row.additional?.dimensionsCm ?? null,
+          delivery: deliveryForWeight(row.weightKg, calculator),
+          views: row.views,
         })),
-        // Only the matches are meaningful here; the full catalogue size would
-        // make the list render every product as if it matched.
-        total: matches.length,
+        total: cached.rows.length,
+        offset,
+        limit,
+        hasMore: offset + page.length < cached.rows.length,
       });
     }
 
-    const [products, total] = await Promise.all([store.listProducts(limit, offset), store.countProducts()]);
-    // Weight is agent-entered, so the list has to look it up to show "bez težine".
-    const extras = await Promise.all(products.map((p) => store.getProductAdditional(p.id)));
+    const [views, additionalMap] = await Promise.all([store.getProductViews(), store.additionalSnapshot()]);
+
+    // Osnova: ili pretraga ili cijeli katalog.
+    const base: Product[] = q
+      ? searchProductCatalog(await store.listProducts(5000), q, 3000).map((hit) => hit.product)
+      : await store.listProducts(5000);
+
+    const rows: Row[] = [];
+    for (const product of base) {
+      const additional = additionalMap[product.id] ?? null;
+      if (category && (product.category ?? '') !== category) continue;
+      const inStock = product.availability?.status === 'in_stock';
+      if (inStockOnly && !inStock) continue;
+      rows.push({
+        product,
+        additional,
+        views: views[product.id] ?? 0,
+        weightKg: typeof additional?.weightKg === 'number' && additional.weightKg > 0 ? additional.weightKg : null,
+        price: typeof product.price === 'number' ? product.price : null,
+        inStock,
+      });
+    }
+
+    rows.sort((a, b) => compare(a, b, primary) || (second ? compare(a, b, second) : 0) || compare(a, b, 'name'));
+
+    resultCache.set(cacheKey, { at: Date.now(), rows });
+    if (resultCache.size > 40) {
+      const oldest = [...resultCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) resultCache.delete(oldest[0]);
+    }
+
+    const total = rows.length;
+    const page = rows.slice(offset, offset + limit);
+
     return ok({
-      products: products.map((product, index) => ({
-        ...product,
-        weightKg: extras[index]?.weightKg ?? null,
-        dimensionsCm: extras[index]?.dimensionsCm ?? null,
-        delivery: deliveryForWeight(extras[index]?.weightKg, calculator),
-        gigahubOnly: Boolean((extras[index] as { gigahub?: unknown } | null)?.gigahub),
+      products: page.map((row) => ({
+        ...row.product,
+        additionalFields: row.additional?.fields ?? [],
+        weightKg: row.weightKg,
+        dimensionsCm: row.additional?.dimensionsCm ?? null,
+        delivery: deliveryForWeight(row.weightKg, calculator),
+        views: row.views,
       })),
       total,
       offset,
       limit,
+      hasMore: offset + page.length < total,
     });
   } catch (err) {
     return jsonError(err);
