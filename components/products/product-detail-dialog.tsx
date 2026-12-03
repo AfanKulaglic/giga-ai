@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Boxes, Check, ExternalLink, ImageOff, PackageX, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { apiFetch } from '@/lib/client/api';
+import { quoteForQuantity } from '@/lib/domain/quantityQuote';
 import type { AdditionalProductField, Product, ProductAdditionalData } from '@/lib/domain/types';
 import { Badge, Button, Field, Input, Spinner } from '@/components/ui/primitives';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -13,9 +14,11 @@ import { formatDate, relativeTime } from '@/lib/utils';
 type Row = AdditionalProductField & { tempId: string };
 
 interface Tier {
+  id: string;
   upToKg: number;
   amount: number;
   enabled: boolean;
+  note: string | null;
 }
 
 interface DeliveryResult {
@@ -145,27 +148,42 @@ function Pair({ label, value }: { label: string; value: React.ReactNode }) {
 
 /**
  * Brzi kalkulator za razgovor sa kupcem: popust i broj komada → cijena po
- * komadu sa popustom i ukupna cijena (dostava se dodaje jednom, po pošiljci).
+ * komadu sa popustom i ukupna cijena. Dostava se računa iz UKUPNE težine
+ * (težina artikla × broj komada), po zvaničnoj tabeli iz Postavki.
+ * Uz svaki iznos stoji u zagradi kako je dobijen, da se vidi na brzinu.
  */
 function QuickCalculator({
   price,
-  delivery,
+  weightKg,
+  fallbackKg,
+  tiers,
   rules,
 }: {
   price: number | null;
-  delivery: number;
+  weightKg: number | null;
+  fallbackKg: number | null;
+  tiers: Tier[];
   rules: { minQuantity: number; percent: number }[];
 }) {
   const [discount, setDiscount] = React.useState('');
   const [quantity, setQuantity] = React.useState('1');
 
-  const base = price ?? 0;
   const percent = Math.min(90, Math.max(0, Number(discount.replace(',', '.')) || 0));
   const count = Math.max(0, Math.floor(Number(quantity.replace(',', '.')) || 0));
-  const unit = base * (1 - percent / 100);
-  const items = unit * count;
-  const total = count > 0 ? items + delivery : 0;
-  const saved = (base - unit) * count;
+
+  const quote = quoteForQuantity({
+    unitPrice: price ?? 0,
+    quantity: count,
+    discountPercent: percent,
+    weightKg: num(weightKg),
+    fallbackWeightKg: num(fallbackKg),
+    tiers,
+  });
+
+  // Težina jednog komada (za prikaz množenja u zagradi).
+  const unitWeight = num(weightKg) ?? num(fallbackKg);
+  const kg = (value: number) => value.toLocaleString('bs-BA');
+  const kgWeight = (value: number) => `${kg(value)} kg`;
 
   const presets = [...rules]
     .filter((rule) => rule.percent > 0)
@@ -237,23 +255,66 @@ function QuickCalculator({
 
       <dl className="mt-1.5 space-y-0.5">
         <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-[11px] text-muted-foreground">Cijena po komadu</dt>
-          <dd className="text-[13px] font-semibold tabular-nums">{formatMoney(unit)}</dd>
+          <dt className="text-[11px] text-muted-foreground">
+            Cijena po komadu
+            {percent > 0 && typeof price === 'number' ? (
+              <span className="ml-1 text-[10px]">
+                ({formatMoney(price)} − {percent}%)
+              </span>
+            ) : null}
+          </dt>
+          <dd className="text-[13px] font-semibold tabular-nums">{formatMoney(quote.unitAfterDiscount)}</dd>
         </div>
+
         <div className="flex items-baseline justify-between gap-2">
           <dt className="text-[11px] text-muted-foreground">
             {count > 0 ? `Ukupno ${count} kom (bez dostave)` : 'Ukupno (bez dostave)'}
+            {count > 0 ? (
+              <span className="ml-1 text-[10px]">
+                ({formatMoney(quote.unitAfterDiscount)} × {count})
+              </span>
+            ) : null}
           </dt>
-          <dd className="text-[13px] font-semibold tabular-nums">{formatMoney(items)}</dd>
+          <dd className="text-[13px] font-semibold tabular-nums">{formatMoney(quote.itemsTotal)}</dd>
         </div>
+
+        <div className="flex items-baseline justify-between gap-2">
+          <dt className="text-[11px] text-muted-foreground">
+            Dostava
+            {count > 0 && unitWeight !== null ? (
+              <span className="ml-1 text-[10px]">
+                ({kgWeight(unitWeight)} × {count} = {kgWeight(quote.totalWeightKg)}
+                {quote.deliveryUpToKg !== null ? `, do ${quote.deliveryUpToKg} kg` : ''}
+                {quote.usedFallbackWeight ? ', procjena' : ''})
+              </span>
+            ) : null}
+          </dt>
+          <dd className="text-[13px] font-semibold tabular-nums">
+            {count > 0 ? formatMoney(quote.delivery) : '—'}
+          </dd>
+        </div>
+
         <div className="flex items-baseline justify-between gap-2 border-t pt-1">
-          <dt className="text-[11px] font-medium">Sa dostavom</dt>
-          <dd className="text-[15px] font-semibold tabular-nums text-primary">{formatMoney(total)}</dd>
+          <dt className="text-[11px] font-medium">
+            Sa dostavom
+            {count > 0 ? (
+              <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                ({formatMoney(quote.itemsTotal)} + {formatMoney(quote.delivery)})
+              </span>
+            ) : null}
+          </dt>
+          <dd className="text-[15px] font-semibold tabular-nums text-primary">{formatMoney(quote.total)}</dd>
         </div>
+
         {percent > 0 && count > 0 ? (
           <div className="flex items-baseline justify-between gap-2">
-            <dt className="text-[10.5px] text-muted-foreground">Ušteda kupca</dt>
-            <dd className="text-[11px] font-medium text-success tabular-nums">{formatMoney(saved)}</dd>
+            <dt className="text-[10.5px] text-muted-foreground">
+              Ušteda kupca
+              <span className="ml-1 text-[10px]">
+                ({(price ?? 0) - quote.unitAfterDiscount > 0 ? `${formatMoney((price ?? 0) - quote.unitAfterDiscount)} × ${count}` : null})
+              </span>
+            </dt>
+            <dd className="text-[11px] font-medium text-success tabular-nums">{formatMoney(quote.saved)}</dd>
           </div>
         ) : null}
       </dl>
@@ -803,7 +864,9 @@ export function ProductDetailDialog({
 
                     <QuickCalculator
                       price={typeof product.price === 'number' ? product.price : null}
-                      delivery={delivery ? delivery.amount : 0}
+                      weightKg={weightKg}
+                      fallbackKg={fallbackKg}
+                      tiers={tiers}
                       rules={discountRules}
                     />
 
