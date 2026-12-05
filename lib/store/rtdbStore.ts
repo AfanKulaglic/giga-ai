@@ -486,21 +486,63 @@ export class RtdbStore implements Store {
     const result: UpsertProductsResult = { created: 0, updated: 0, unchanged: 0, failed: 0, failures: [] };
     const existing = new Map((await this.catalog()).map((p) => [p.id, p]));
 
+    // Upis u paketima: RTDB multi-path update je desetine puta brži od
+    // pojedinačnih upisa, pa dnevna sinhronizacija ne traje pola sata.
+    const root = await this.ref(P.products);
+    let patch: Record<string, Product> = {};
+    const flush = async () => {
+      const entries = Object.entries(patch);
+      if (!entries.length) return;
+      patch = {};
+      try {
+        await root.update(encode(clean(Object.fromEntries(entries))) as Record<string, unknown>);
+        for (const [id] of entries) {
+          if (existing.has(id)) result.updated++;
+          else {
+            result.created++;
+            existing.set(id, products.find((item) => item.id === id)!);
+          }
+        }
+      } catch (err) {
+        // Ako paket ne prođe, upisujemo pojedinačno da se vidi koji je problem.
+        for (const [id, product] of entries) {
+          try {
+            await this.writeValue(`${P.products}/${id}`, product);
+            if (existing.has(id)) result.updated++;
+            else {
+              result.created++;
+              existing.set(id, product);
+            }
+          } catch (inner) {
+            result.failed++;
+            result.failures.push({
+              productId: product?.id ?? null,
+              name: product?.name ?? null,
+              error: inner instanceof Error ? inner.message : String(inner),
+            });
+          }
+        }
+        void err;
+      }
+    };
+
+    const BATCH = 100;
     for (const product of products) {
       try {
+        if (!product?.id) continue;
         const previous = existing.get(product.id);
         if (!previous) {
-          await this.writeValue(`${P.products}/${product.id}`, product);
-          result.created++;
-          continue;
-        }
-        const same = JSON.stringify(clean(previous)) === JSON.stringify(clean(mergeOperationalState(previous, product)));
-        if (same) {
-          result.unchanged++;
+          patch[product.id] = product;
         } else {
-          await this.writeValue(`${P.products}/${product.id}`, mergeOperationalState(previous, product));
-          result.updated++;
+          const merged = mergeOperationalState(previous, product);
+          const same = JSON.stringify(clean(previous)) === JSON.stringify(clean(merged));
+          if (same) {
+            result.unchanged++;
+            continue;
+          }
+          patch[product.id] = merged;
         }
+        if (Object.keys(patch).length >= BATCH) await flush();
       } catch (err) {
         result.failed++;
         result.failures.push({
@@ -510,6 +552,7 @@ export class RtdbStore implements Store {
         });
       }
     }
+    await flush();
 
     this.invalidateCatalog();
     return result;

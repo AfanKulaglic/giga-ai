@@ -356,6 +356,8 @@ async function main() {
   await Promise.all(pages.map((page) => page.close().catch(() => undefined)));
   await browser.disconnect();
   console.log(`Gotovo: ${done} obradjeno, ${updated} sa podacima, ${missing} nije nadjeno.`);
+  // Firebase drzi vezu otvorenom — izlazimo odmah da dnevni zadatak ne visi.
+  process.exit(0);
 }
 
 main().catch((error) => {

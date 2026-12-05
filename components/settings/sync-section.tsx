@@ -269,8 +269,26 @@ export function SyncSection() {
         </Card>
       ) : null}
 
+      <div className="rounded-xl border border-primary/25 bg-primary/[0.04] px-3 py-2.5 text-[11px] leading-relaxed">
+        <p className="font-medium">Dnevna sinhronizacija (GigaHub + giga.ba)</p>
+        <p className="mt-0.5 text-muted-foreground">
+          Računar svaki dan u <strong>05:00</strong> povuče stanje iz GigaHuba (zalihe, težine, šifre, dolasci) i cijeli
+          katalog sa giga.ba. Pokreće ga Windows zadatak <em>„GIGA AI dnevna sinhronizacija“</em>, pa računar treba biti
+          uključen i prijavljen u tom trenutku.
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          Ručno: <code className="rounded bg-background px-1">npm run daily</code> · promjena vremena:{' '}
+          <code className="rounded bg-background px-1">npm run daily:register -- 07:30</code> · uklanjanje:{' '}
+          <code className="rounded bg-background px-1">npm run daily:unregister</code>
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          Logovi: <code className="rounded bg-background px-1">backups/daily-sync.log</code> i{' '}
+          <code className="rounded bg-background px-1">backups/daily-task.log</code>
+        </p>
+      </div>
+
       <div className="rounded-xl border bg-muted/30 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
-        <p className="font-medium text-foreground/80">Automatska sinhronizacija</p>
+        <p className="font-medium text-foreground/80">Automatska sinhronizacija (server)</p>
         <p className="mt-0.5">
           Za redovno osvježavanje pokrenite radnik na serveru: <code className="rounded bg-background px-1">npm run scraper:schedule</code>.
           Interval se podešava varijablom <code className="rounded bg-background px-1">SCRAPER_INTERVAL_MINUTES</code>. Na Vercelu ili

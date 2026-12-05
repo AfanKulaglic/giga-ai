@@ -102,7 +102,12 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('[worker] greška:', err instanceof Error ? err.message : err);
-  process.exitCode = 1;
-});
+main()
+  .then(() => {
+    // Firebase drzi vezu otvorenom — dnevni zadatak mora zavrsiti odmah.
+    if (process.argv[2] !== '--mode=schedule') process.exit(0);
+  })
+  .catch((err) => {
+    console.error('[worker] greška:', err instanceof Error ? err.message : err);
+    process.exit(1);
+  });

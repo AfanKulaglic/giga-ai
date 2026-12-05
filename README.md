@@ -115,7 +115,26 @@ GigaHub je mjerodavan za **stanje na stanju**, a iz njega dolaze i **težina** i
 npm run gigahub:sync -- --limit 10 --dry   # proba: samo prikaži šta se čita
 npm run gigahub:sync -- --only 63713       # jedan artikal
 npm run gigahub:sync                       # svi proizvodi, nastavlja gdje je stao
+npm run gigahub:sync -- --all              # svi proizvodi iznova (dnevna provjera)
 ```
+
+#### Dnevno osvježavanje (GigaHub + giga.ba)
+
+Podaci se mijenjaju svaki dan, pa cijeli posao ide na jednom mjestu:
+
+```bash
+npm run daily                  # ručno: GigaHub (--all) + cijeli katalog giga.ba
+npm run daily -- --quick       # brza proba: 3 artikla iz GigaHuba + 10 strana sajta
+npm run daily:register         # zakaži svaki dan u 05:00 (Windows Task Scheduler)
+npm run daily:register -- 07:30  # isto, ali u 07:30
+npm run daily:unregister       # ukloni zadatak
+```
+
+`scripts/daily-sync.cjs` sam pokrene Chrome sa GigaHub profilom ako ne radi
+(CDP na `9222`), pročita sve artikle i zatim povuče cijeli katalog sa giga.ba.
+Logovi: `backups/daily-sync.log` i `backups/daily-task.log`. Računar mora biti
+uključen i korisnik prijavljen u vrijeme zadatka; aplikacija na Vercelu odmah
+vidi nove podatke jer se sve upisuje u istu bazu.
 
 Skript uzima `sku` proizvoda (= ID artikla na GigaHubu), otvara
 `https://gigahub.ba/article/<sku>` i upisuje:
