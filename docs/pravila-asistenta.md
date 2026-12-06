@@ -303,3 +303,8 @@ Napomene za uređivanje:
 - Ime i prezime i adresa **nikada ne smiju sadržavati iste riječi**. Ako se to dogodi, ime se uzima iz riječi koje nisu u adresi.
 - Oznaka ulice (**„ul.", „ulica"**) je jasna granica: riječi iza nje su **adresa**, a ime kupca je ono što dolazi **poslije ulice** (ili prije nje, ako poslije nema imena).
 - Provjereno: `Ul. Salke Bajrića Adnan Hodzic 065789456 Janja` → ime **Adnan Hodzic**, adresa **Salke Bajrića**, Janja 76316.
+
+**R46 — Opis, specifikacije i dolasci u modalu (07.12.2026)**
+- Modal proizvoda prikazuje **opis proizvoda** (sa skladišta, ako postoji; inače sa sajta) i **sve specifikacije** (sajt + skladište, bez duplikata).
+- Kartice imaju **fiksnu visinu sa unutrašnjim skrolom** i sitniji tekst, da sve stane i kad je opis dug.
+- **„Ponovo na stanju"** je posebna kartica (datum i količina dolaska) i prikazuje se samo kad skladište navodi dolazak.

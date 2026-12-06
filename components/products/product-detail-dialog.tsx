@@ -48,6 +48,8 @@ interface SiblingVariant {
 interface GigaMeta {
   mpc?: number | null;
   fiscalCode?: string | null;
+  /** Opis proizvoda sa GigaHuba (tab „Opis"). */
+  description?: string | null;
   incoming?: string | null;
   reservations?: { offers?: number | null; orders?: number | null; shipments?: number | null } | null;
   updatedAt?: string | null;
@@ -624,11 +626,26 @@ export function ProductDetailDialog({
   const dimsSaneMain = dimsSane([dims.lengthCm, dims.widthCm, dims.heightCm]);
   const activeTiers = tiers.filter((tier) => tier.enabled).slice().sort((a, b) => a.upToKg - b.upToKg);
   const agentFields = safeRows(rows);
+
   // Isto svojstvo cesto postoji i na sajtu i u GigaHubu — prikazuje se jednom.
   const siteSpecKeys = new Set(specs.map(([key, value]) => `${key.toLowerCase()}|${String(value).toLowerCase()}`));
   const gigaOnlySpecs = gigaSpecs.filter(
     (spec) => !siteSpecKeys.has(`${spec.fieldName.toLowerCase()}|${spec.value.toLowerCase()}`),
   );
+
+  /** Opis: prvo sa GigaHuba, ako ga nema onda sa sajta. */
+  const descriptionText = (
+    (gigaMeta?.description ?? '') ||
+    (product?.shortDescription ?? '') ||
+    (product?.descriptionHtml ?? '').replace(/<[^>]*>/g, ' ')
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+  /** Sve specifikacije: sajt + ono što postoji samo u skladištu (bez duplikata). */
+  const allSpecs = [
+    ...specs.map(([label, value]) => ({ label, value })),
+    ...gigaOnlySpecs.map((spec) => ({ label: spec.fieldName, value: spec.value })),
+  ];
 
   return (
     <Dialog open={Boolean(productId)} onOpenChange={(open) => (!open ? onClose() : null)}>
@@ -948,6 +965,16 @@ export function ProductDetailDialog({
                       </div>
                     </div>
 
+                    {gigaMeta?.incoming ? (
+                      <div className="rounded-lg border border-[hsl(var(--warning))]/40 bg-[hsl(var(--warning))]/[0.06] p-2">
+                        <SectionTitle>Ponovo na stanju</SectionTitle>
+                        <p className="text-[13px] font-semibold leading-tight">{normalizeIncoming(gigaMeta.incoming)}</p>
+                        <p className="mt-0.5 text-[10px] text-muted-foreground">
+                          Očekivani dolazak robe — datum i količina.
+                        </p>
+                      </div>
+                    ) : null}
+
                     <div className="rounded-lg border p-2">
                       <div className="flex items-center justify-between">
                         <SectionTitle>Dimenzije artikla</SectionTitle>
@@ -977,28 +1004,33 @@ export function ProductDetailDialog({
                         <p className="mt-1 text-[10px] text-muted-foreground">Ukupno: {dimsText.join(' × ')} cm</p>
                       ) : null}
                     </div>
-
-                    <div className="overflow-hidden rounded-lg border p-2">
-                      <SectionTitle>Opis</SectionTitle>
-                      <p className="line-clamp-6 text-[10.5px] leading-[1.35] text-foreground/80">
-                        {(product.shortDescription || product.descriptionHtml || 'Opis nije objavljen na sajtu.')
-                          .replace(/<[^>]*>/g, ' ')
-                          .replace(/\s+/g, ' ')
-                          .trim()}
-                      </p>
-                    </div>
                   </div>
 
-                  {/* Kolona 3: specifikacije, GigaHub, varijante */}
+                  {/* Kolona 3: opis, specifikacije, interni podaci, varijante */}
                   <div className="flex flex-col gap-2">
+                    {/* Opis: fiksna visina + unutrašnji skrol, sitniji tekst. */}
                     <div className="overflow-hidden rounded-lg border p-2">
-                      <SectionTitle>Specifikacije sa sajta</SectionTitle>
-                      {specs.length ? (
-                        <dl>
-                          {specs.slice(0, 9).map(([key, value]) => (
-                            <Pair key={key} label={key} value={value} />
-                          ))}
-                        </dl>
+                      <SectionTitle>Opis proizvoda</SectionTitle>
+                      {descriptionText ? (
+                        <div className="mt-1 max-h-[104px] overflow-y-auto pr-1">
+                          <p className="whitespace-pre-line text-[10px] leading-[1.4] text-foreground/80">{descriptionText}</p>
+                        </div>
+                      ) : (
+                        <p className="text-[10.5px] text-muted-foreground">Opis nije objavljen.</p>
+                      )}
+                    </div>
+
+                    {/* Sve specifikacije (sajt + skladište) u jednoj skrolovanoj kartici. */}
+                    <div className="overflow-hidden rounded-lg border p-2">
+                      <SectionTitle>Specifikacije proizvoda</SectionTitle>
+                      {allSpecs.length ? (
+                        <div className="mt-1 max-h-[132px] overflow-y-auto pr-1">
+                          <dl>
+                            {allSpecs.map((spec) => (
+                              <Pair key={`${spec.label}|${spec.value}`} label={spec.label} value={spec.value} />
+                            ))}
+                          </dl>
+                        </div>
                       ) : (
                         <p className="text-[10.5px] text-muted-foreground">Nema objavljenih specifikacija.</p>
                       )}
@@ -1009,7 +1041,6 @@ export function ProductDetailDialog({
                       <dl>
                         {gigaMeta?.fiscalCode ? <Pair label="Šifra u kasi" value={gigaMeta.fiscalCode} /> : null}
                         {typeof gigaMeta?.mpc === 'number' ? <Pair label="MPC" value={formatMoney(gigaMeta.mpc)} /> : null}
-                        {gigaMeta?.incoming ? <Pair label="Dolasci" value={normalizeIncoming(gigaMeta.incoming)} /> : null}
                         {gigaMeta?.reservations ? (
                           <Pair
                             label="Rezervacije"
@@ -1018,10 +1049,7 @@ export function ProductDetailDialog({
                             }`}
                           />
                         ) : null}
-                        {gigaOnlySpecs.slice(0, 10).map((spec) => (
-                          <Pair key={spec.fieldName} label={spec.fieldName} value={spec.value} />
-                        ))}
-                        {!gigaMeta && !gigaOnlySpecs.length ? (
+                        {!gigaMeta ? (
                           <p className="text-[10.5px] text-muted-foreground">
                             Nema dodatnih internih podataka za ovaj artikal.
                           </p>

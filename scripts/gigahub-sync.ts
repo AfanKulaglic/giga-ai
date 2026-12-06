@@ -35,6 +35,8 @@ interface Found {
   fiscalCode: string | null;
   /** Sve specifikacije koje GigaHub prikazuje (Brend, Boja, Model, materijali…). */
   specs: { label: string; value: string }[];
+  /** Opis proizvoda sa GigaHuba (tab „Opis"). */
+  description: string | null;
   /** MPC (maloprodajna cijena sa PDV) i dolazak robe, ako su prikazani. */
   mpc: number | null;
   incoming: string | null;
@@ -87,12 +89,19 @@ async function readArticle(page: import('puppeteer-core').Page, sku: string): Pr
       availableUnquantified: false,
       fiscalCode: null,
       specs: [],
+      description: null,
       mpc: null,
       incoming: null,
       reservations: { offers: null, orders: null, shipments: null },
       notFound: true,
     };
   }
+  const description = (await page.evaluate(() => {
+    const panel = document.querySelector('#nav-home') ?? document.querySelector('.tab-pane.show.active');
+    const text = (panel?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    return text.length > 3 ? text : '';
+  })) as string;
+
   const lines = (await page.evaluate(() => document.body.innerText)) as string;
   const list = lines
     .split('\n')
@@ -178,6 +187,7 @@ async function readArticle(page: import('puppeteer-core').Page, sku: string): Pr
     availableUnquantified,
     fiscalCode: after(list, /^Sifra u kasi/i),
     specs,
+    description: description || null,
     mpc: num(after(list, /^MPC\s*:/i)),
     incoming: after(list, /^DOLASCI\s*:/i),
     reservations: {
@@ -308,6 +318,7 @@ async function main() {
             fiscalCode: found.fiscalCode,
             incoming: found.incoming,
             reservations: found.reservations,
+            description: found.description,
             specsCount: found.specs.length,
             updatedAt: now,
           },
