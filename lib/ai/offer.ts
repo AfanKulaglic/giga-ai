@@ -1,6 +1,7 @@
 import type { Product } from '@/lib/domain/types';
 import { CATEGORY_STEMS, stems } from '@/lib/domain/collections';
 import { formatMoney } from '@/lib/domain/money';
+import { isAvailable } from '@/lib/domain/productVariants';
 
 /**
  * „Koje grebalice imate?” — pitanje o cijeloj ponudi, ne o jednom proizvodu.
@@ -31,7 +32,9 @@ export function offerCandidates(products: Product[], limit = 15): Product[] {
   for (const product of products) {
     if (seen.has(product.id)) continue;
     seen.add(product.id);
-    if (product.availability.status !== 'in_stock') continue;
+    // R26/R31: GigaHub je mjerodavan — status „na stanju” nije dovoljan
+    // (kolicina 1 ili manje se ne prodaje), pa pitamo isto pravilo kao svuda.
+    if (!isAvailable(product)) continue;
     out.push(product);
     if (out.length >= limit) break;
   }

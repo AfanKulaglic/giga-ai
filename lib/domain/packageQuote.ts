@@ -21,6 +21,10 @@ export interface PackageLine {
   weightKg: number | null;
   /** weightKg × quantity, ili null kada kilaža nije unesena. */
   lineWeightKg: number | null;
+  /** Dostava kada se uzima JEDAN komad; null kada kilaža nije unesena. */
+  unitDelivery?: number | null;
+  /** Cijena jednog komada sa njegovom dostavom; null kada dostava nije poznata. */
+  unitTotal?: number | null;
 }
 
 export interface PackageQuote {
@@ -78,15 +82,43 @@ export function buildPackageQuote(
 
   const result = calculateOrder({ items: calcItems, config });
 
-  const lines: PackageLine[] = result.lines.map((line) => ({
-    productId: line.productId,
-    name: line.name,
-    quantity: line.quantity,
-    unitPrice: line.unitPrice,
-    lineTotal: line.lineTotal,
-    weightKg: line.weightKg,
-    lineWeightKg: line.lineWeightKg,
-  }));
+  // Kupac koji uzima vise komada mora vidjeti i koliko je dostava za JEDAN
+  // komad, a koliko za cijeli paket — inace ne zna odakle razlika.
+  const unitDeliveryFor = (line: (typeof result.lines)[number]) => {
+    if (line.quantity <= 1 || line.weightKg === null || line.weightKg <= 0) return null;
+    const single = calculateOrder({
+      items: [
+        {
+          productId: line.productId,
+          name: line.name,
+          sku: null,
+          unitPrice: line.unitPrice,
+          quantity: 1,
+          weightKg: line.weightKg,
+          currentCatalogPrice: line.unitPrice,
+        },
+      ],
+      config,
+    });
+    return single.delivery.status === 'applied' && typeof single.delivery.amount === 'number'
+      ? single.delivery.amount
+      : null;
+  };
+
+  const lines: PackageLine[] = result.lines.map((line) => {
+    const unitDelivery = unitDeliveryFor(line);
+    return {
+      productId: line.productId,
+      name: line.name,
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      lineTotal: line.lineTotal,
+      weightKg: line.weightKg,
+      lineWeightKg: line.lineWeightKg,
+      unitDelivery,
+      unitTotal: unitDelivery === null ? null : line.unitPrice + unitDelivery,
+    };
+  });
 
   const discountLabels = result.discounts.map(
     (discount) =>
@@ -274,7 +306,17 @@ export function packagePromptBlock(quote: PackageQuote): string {
 /** Deterministički završetak poruke — ne zavisi od modela. */
 export function packageTotalsText(quote: PackageQuote): string {
   const cur = quote.currency;
-  const rows = quote.lines.map((line) => `• ${packageLineText(line, cur)}`);
+  const rows = quote.lines.flatMap((line) => {
+    const main = `• ${packageLineText(line, cur)}`;
+    // Kolicina > 1: jasno se vidi cijena i dostava za jedan komad.
+    if (line.quantity > 1 && line.unitTotal !== null && line.unitDelivery !== null) {
+      return [
+        main,
+        `   1 kom: ${formatMoney(line.unitPrice, cur)} + dostava ${formatMoney(line.unitDelivery, cur)} = ${formatMoney(line.unitTotal, cur)}`,
+      ];
+    }
+    return [main];
+  });
   const tail: string[] = [];
   if (quote.lines.length > 1) tail.push('', 'Ukupno za sve proizvode:');
   tail.push(...rows);

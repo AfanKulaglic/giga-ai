@@ -106,7 +106,7 @@ function productFactsBlock(
       `- NAZIV: ${product.name}`,
       `  ID: ${product.id}${product.sku ? ` | SKU: ${product.sku}` : ''}`,
       `  CIJENA: ${product.price !== null ? formatMoney(product.price, product.currency) : 'NIJE POZNATA'}`,
-      `  DOSTUPNOST: ${product.availability.status === 'in_stock' ? 'NA STANJU — smije se ponuditi' : 'NIJE NA STANJU — NE SMIJE SE PONUDITI (R26)'} (provjereno ${product.availability.checkedAt ?? 'nepoznato'}, izvor: ${product.availability.source})`,
+      `  DOSTUPNOST: ${isAvailable(product) ? 'NA STANJU — smije se ponuditi' : 'NIJE NA STANJU — NE SMIJE SE PONUDITI, ne navodi cijenu (R26/R31)'} (provjereno ${product.availability.checkedAt ?? 'nepoznato'}, izvor: ${product.availability.source})`,
       `  IZVOR: ${product.url} (ažurirano ${product.scrapedAt ?? 'nepoznato'})`,
     ];
     const specs = Object.entries(product.specifications ?? {}).slice(0, 6);
@@ -437,16 +437,24 @@ export async function generateCustomerReply(args: {
     }
     return out;
   })();
-  // R30 vazi kada kupac stvarno trazi vise stvari. Dvije boje istog modela su
-  // izbor, a ne paket — inace odgovor na „koje dimenzije imate” zavrsi sa
-  // ukupnim iznosom za dvije komode koje kupac nije narucio.
-  const sameModelColors =
-    uniqueItems.length > 1 && new Set(uniqueItems.map((item) => modelKey(item.name))).size === 1;
+  // R30 vazi samo kada kupac STVARNO trazi vise stvari. Ako je samo pitao za
+  // cijene i dimenzije, ne smije se pojaviti „Proizvodi ukupno” — to izgleda
+  // kao da je narucio sve sto je u razgovoru spomenuto.
+  const messageText = (lastCustomerMessage?.content ?? '').toLowerCase();
   const mentionsQuantity = /\b\d+\s*(kom|komad|komada|kom\.)|\boba\b|\bobje\b|\bdvije\b|\bdva\b/i.test(
-    lastCustomerMessage?.content ?? '',
+    messageText,
   );
-  const packageQuote: PackageQuote | null =
-    sameModelColors && !mentionsQuantity ? null : buildPackageQuote(uniqueItems, settings.calculator);
+  const familyWords = new Set(
+    uniqueItems
+      .map((item) => (item.name.split(/\s+/u)[0] ?? '').toLowerCase())
+      .filter((word) => word.length >= 3),
+  );
+  const namedFamilies = [...familyWords].filter((word) => messageText.includes(word));
+  const orderConfirmedAlready = session.context.orderIntent?.value === 'confirmed';
+  const wantsSeveral = mentionsQuantity || orderConfirmedAlready || namedFamilies.length >= 2;
+  const packageQuote: PackageQuote | null = wantsSeveral
+    ? buildPackageQuote(uniqueItems, settings.calculator)
+    : null;
 
   const deliveryFor = (
     product: Product,
@@ -732,6 +740,8 @@ ${names}`,
     customerMessage: lastCustomerMessage?.content ?? '',
     deliveryAmounts: settings.calculator.weightTiers.filter((tier) => tier.enabled).map((tier) => tier.amount),
     dimensionOptions: dimensionGroups,
+    // R26: proizvodi iz sesije koji nisu na stanju ne smiju se naci u ponudi.
+    unavailable: confirmedProducts.filter(({ product }) => !isAvailable(product)).map(({ product }) => ({ name: product.name })),
     colorOptions,
     orderConfirmed,
     quantityDiscounts: qtyRules.map((rule) => ({ minQuantity: rule.minQuantity ?? 2, percent: rule.percent ?? 0 })),

@@ -195,3 +195,30 @@ describe('sužavanje na ono što kupac traži (R30)', () => {
     expect(isOfferQuestion('Koliko modela imate?')).toBe(true);
   });
 });
+
+describe('količina — razrada po komadu', () => {
+  const item = (over: Partial<{ quantity: number; weightKg: number | null }> = {}) => ({
+    productId: 'p1',
+    name: 'PULSAR ORMARICI KOMODA POLICE 102 X 40 BEŽ',
+    sku: '59275',
+    unitPrice: 59,
+    quantity: over.quantity ?? 2,
+    // 2 kg + R44 headstart (2 kg) = 4 kg -> prva tarifa 5 KM; 2 komada = 6 kg -> 10 KM.
+    weightKg: over.weightKg === undefined ? 2 : over.weightKg,
+  });
+
+  it('za 2 komada navodi i cijenu jednog komada sa njegovom dostavom', () => {
+    const quote = buildPackageQuote([item()], config)!;
+    expect(quote).not.toBeNull();
+    const text = norm(packageTotalsText(quote));
+    expect(text).toContain('× 2');
+    expect(text).toContain('1 kom: 59,00 KM');
+    expect(text).toContain('dostava 5,00 KM');
+    expect(text).toContain('Dostava za cijeli paket: 10,00 KM');
+    expect(quote.total).toBe(112.1 + 10);
+  });
+
+  it('jedan komad nema blok ukupnog iznosa', () => {
+    expect(buildPackageQuote([item({ quantity: 1 })], config)).toBeNull();
+  });
+});

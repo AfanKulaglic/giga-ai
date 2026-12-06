@@ -46,6 +46,8 @@ export interface ReplyGuardContext {
   deliveryAmount?: { amount: number; currency: string } | null;
   /** R30: obračun cijelog paketa (više proizvoda = jedna dostava). */
   packageQuote?: PackageQuote | null;
+  /** Proizvodi koji nisu na stanju — njihov red sa cijenom ne smije ostati u poruci (R26). */
+  unavailable?: { name: string }[];
   /** Real specifications from catalogue + agent data, for R22 step 1. */
   specPairs?: { label: string; value: string }[];
   /** Postavke imaju podrazumijevanu tezinu, pa praznina za dostavu nije potrebna. */
@@ -244,6 +246,21 @@ export function checkCustomerReply(body: string, ctx: ReplyGuardContext): ReplyG
       hint: 'U poruci kupcu ne smije biti izvora, linkova ni datuma provjere.',
       message: 'U poruci kupcu se nalazi izvor, link ili datum provjere.',
     });
+  }
+
+  // R26 — nedostupan proizvod se ne smije naci u poruci kao ponuda sa cijenom.
+  for (const item of ctx.unavailable ?? []) {
+    const sameLine = text
+      .split(/\n/u)
+      .some((line) => line.toLowerCase().includes(item.name.toLowerCase()) && MONEY_IN_TEXT.test(line));
+    if (sameLine) {
+      issues.push({
+        code: 'unavailable_offered',
+        hint: `Ukloni red sa cijenom za „${item.name}” — tog proizvoda nema na stanju i ne smije se ponuditi (R26).`,
+        message: 'U ponudi je proizvod kojeg nema na stanju.',
+      });
+      break;
+    }
   }
 
   // R21: when the same model exists in several available sizes, ask which one.
@@ -759,6 +776,19 @@ ${text}`;
 
 ${line}`;
   }
+  if (codes.has('unavailable_offered')) {
+    const blocked = (ctx.unavailable ?? []).map((item) => item.name.toLowerCase());
+    text = text
+      .split(/\n/u)
+      .filter((line) => {
+        if (!MONEY_IN_TEXT.test(line)) return true;
+        const lower = line.toLowerCase();
+        return !blocked.some((name) => lower.includes(name));
+      })
+      .join('\n')
+      .replace(/\n{3,}/gu, '\n\n')
+      .trim();
+  }
   if (codes.has('color_options_missing')) {
     const colors = (ctx.colorOptions ?? []).map((color) => color.label).filter(Boolean);
     if (colors.length) text = `${text}
@@ -862,15 +892,20 @@ export function buildSafeReply(ctx: ReplyGuardContext): string {
           ? [`Dostupne boje: ${(ctx.colorOptions ?? []).map((color) => color.label).join(', ')}.`, '']
           : []),
       ]
-    : [
-        'u ponudi imamo:',
-        ...ctx.products.map(({ product }) =>
-          product.price !== null
-            ? `- ${product.name}: ${formatMoney(product.price, product.currency)}`
-            : `- ${product.name}`,
-        ),
-        '',
-      ]);
+    : ctx.packageQuote
+      ? []
+      : [
+          'u ponudi imamo:',
+          // R26: proizvod kojeg nema na stanju ne ulazi u ponudu.
+          ...ctx.products
+            .filter(({ product }) => !(ctx.unavailable ?? []).some((item) => item.name === product.name))
+            .map(({ product }) =>
+              product.price !== null
+                ? `- ${product.name}: ${formatMoney(product.price, product.currency)}`
+                : `- ${product.name}`,
+            ),
+          '',
+        ]);
 
   // R30: kod više proizvoda sigurna poruka uvijek sadrži ukupan iznos i jednu
   // dostavu za cijeli paket — nikad pojedinačno po proizvodu.
