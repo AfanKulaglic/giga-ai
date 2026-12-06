@@ -179,6 +179,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSessionId]);
 
+  // Slika, tezina i dimenzije dolaze iz kataloga; ako za neki proizvod iz
+  // sesije jos nisu ucitani, ucitaju se odmah (i kad ih AI doda u toku rada).
+  const requestedCatalog = React.useRef<Set<string>>(new Set());
+  React.useEffect(() => {
+    if (!detail) return;
+    const missing = detail.session.context.products.filter(
+      (p) => !catalog[p.productId] && !requestedCatalog.current.has(p.productId),
+    );
+    if (!missing.length) return;
+    for (const p of missing) requestedCatalog.current.add(p.productId);
+    void loadCatalog(missing);
+  }, [detail, catalog, loadCatalog]);
+
   const createSession = React.useCallback(
     async (label?: string) => {
       const data = await apiFetch<{ session: CustomerSession }>('/api/sessions', {

@@ -19,6 +19,7 @@ import { useWorkspace } from './workspace-context';
 import { ProductSearchDialog } from './product-search';
 import { ProductDetailDialog } from '@/components/products/product-detail-dialog';
 import { deliveryForWeight } from '@/lib/domain/weightDelivery';
+import { isAvailable } from '@/lib/domain/productVariants';
 import { Badge, Button, Card, EmptyState, Input } from '@/components/ui/primitives';
 import { formatMoney } from '@/lib/domain/money';
 import { cn, relativeTime } from '@/lib/utils';
@@ -93,7 +94,15 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
   }
 
   const context = detail.session.context;
-  const products = context.products;
+  // Dostupni proizvodi idu na vrh, pa oni bez podataka, a nedostupni na kraj.
+  const stockRank = (productId: string): number => {
+    const entry = catalog[productId];
+    if (!entry) return 1;
+    return isAvailable(entry.product) ? 0 : 2;
+  };
+  const products = [...context.products].sort(
+    (a, b) => stockRank(a.productId) - stockRank(b.productId) || a.name.localeCompare(b.name),
+  );
   const intent = context.orderIntent;
   const settings = bootstrap?.settings;
 
@@ -169,9 +178,11 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                         <img
                           src={catalog[p.productId]!.product.images[0]!}
                           alt={p.name}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
                           className="absolute inset-0 h-full w-full object-cover"
                           onError={(event) => {
-                            event.currentTarget.remove();
+                            event.currentTarget.style.display = 'none';
                           }}
                         />
                       ) : null}
@@ -180,20 +191,27 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 truncate text-[12.5px] font-medium leading-snug">
                         <span className="truncate">{p.name}</span>
-                        {typeof catalog[p.productId]?.additional?.weightKg === 'number' ? null : (
-                          <Badge tone="red" className="shrink-0" title="Dostava se ne može izračunati bez težine">
-                            bez težine
-                          </Badge>
-                        )}
                         {(() => {
-                          const dims = catalog[p.productId]?.additional?.dimensionsCm;
-                          const ok = Boolean(
+                          const entry = catalog[p.productId];
+                          if (!entry) return null;
+                          const hasWeight = typeof entry.additional?.weightKg === 'number' && entry.additional.weightKg > 0;
+                          const dims = entry.additional?.dimensionsCm;
+                          const hasDims = Boolean(
                             dims && [dims.lengthCm, dims.widthCm, dims.heightCm].some((v) => typeof v === 'number' && v > 0),
                           );
-                          return ok ? null : (
-                            <Badge tone="red" className="shrink-0" title="Dimenzije nisu unesene u sistem">
-                              bez dimenzija
-                            </Badge>
+                          return (
+                            <>
+                              {hasWeight ? null : (
+                                <Badge tone="red" className="shrink-0" title="Dostava se ne može izračunati bez težine">
+                                  bez težine
+                                </Badge>
+                              )}
+                              {hasDims ? null : (
+                                <Badge tone="red" className="shrink-0" title="Dimenzije nisu unesene u sistem">
+                                  bez dimenzija
+                                </Badge>
+                              )}
+                            </>
                           );
                         })()}
                       </p>
