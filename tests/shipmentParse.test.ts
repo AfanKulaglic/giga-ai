@@ -121,3 +121,19 @@ describe('parser: duplo ime i poštanski broj', () => {
     expect(fields.city.toLowerCase()).toContain('vogo');
   });
 });
+
+describe('raspored ulica pa ime', () => {
+  it('„Brace Krso 16 Afan Salihodzic … Vogosca" — ulica je Brace Krso 16', () => {
+    const { fields } = parseShipmentText('Brace Krso 16 Afan Salihodzic 067552 144 Vogosca');
+    expect(fields.name).toBe('Afan Salihodzic');
+    expect(fields.street).toBe('Brace Krso 16');
+    expect(fields.city).toBe('Vogošća');
+    expect(fields.phone).toBe('067552144');
+  });
+
+  it('ulica nikad nije samo broj', () => {
+    const { fields } = parseShipmentText('Brace Krso 16 Afan Salihodzic Vogosca');
+    expect(fields.street).not.toMatch(/^\d+$/);
+    expect(fields.street).toContain('Brace');
+  });
+});

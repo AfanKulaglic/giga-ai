@@ -148,92 +148,84 @@ export function parseShipmentText(raw: string): ShipmentParseResult {
     isWord(token) &&
     !NAME_STOP.has(flat(token)) &&
     !cityWords.has(flat(token)) &&
-    !/^(ulica|ul.?|bb|b.b.)$/i.test(token);
+    !/^(ulica|ul\.?|bb|b\.b\.)$/i.test(token);
 
-  // 4) Kućni broj (15, 15a, 15/2, bb) dijeli ime od ulice.
+  // 5) Kućni broj (15, 15a, 15/2, bb) je granica između imena i ulice.
   const numberIndex = tokens.findIndex(isHouseNumber);
-
-  // 5) Ime i prezime: prve dvije riječi koje nisu grad, ulica ni broj.
-  const nameIndexes: number[] = [];
-  for (let index = 0; index < tokens.length && nameIndexes.length < 2; index += 1) {
-    const token = tokens[index]!;
-    if (isHouseNumber(token)) break;
-    if (!isNameCandidate(token)) continue;
-    nameIndexes.push(index);
-  }
-  // Ime napisano dva puta („Afan Kulaglic Afan Kulaglic …") — uzima se jednom.
-  if (nameIndexes.length === 2) {
-    const [first, second] = nameIndexes;
-    if (
-      tokens[second! + 1] &&
-      tokens[second! + 2] &&
-      flat(tokens[first!]!) === flat(tokens[second! + 1]!) &&
-      flat(tokens[second!]!) === flat(tokens[second! + 2]!)
-    ) {
-      // preskačemo ponovljeno ime pri traženju ulice
-      nameIndexes.push(second! + 1, second! + 2);
-    }
-  }
-  const nameTokens = nameIndexes.filter((index) => index === nameIndexes[0] || index === nameIndexes[1]);
-  fields.name = nameTokens
-    .map((index) => tokens[index]!)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-
-  const nameSet = new Set(nameIndexes);
-  const skip = new Set<number>(nameIndexes);
-
-  // 6) Ulica: riječi između imena i kućnog broja (najviše tri).
-  if (numberIndex >= 0) {
-    const streetWords: string[] = [];
-    let from = Math.max(0, numberIndex - 3);
-    for (let index = from; index < numberIndex; index += 1) {
-      if (skip.has(index) || nameSet.has(index)) continue;
-      const token = tokens[index]!;
-      if (cityWords.has(flat(token)) || NAME_STOP.has(flat(token))) continue;
-      streetWords.push(token);
-    }
-    const streetPart = streetWords
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
-    const numberPart = tokens[numberIndex]!.toUpperCase() === 'BB' ? 'bb' : tokens[numberIndex]!;
-    fields.street = [streetPart, numberPart].filter(Boolean).join(' ').trim();
-  } else {
-    // Bez kućnog broja: „ul. Ferhadija".
-    const hintIndex = tokens.findIndex((token) => /^(ulica|ul.?)$/i.test(token));
-    if (hintIndex >= 0) fields.street = tokens.slice(hintIndex + 1, hintIndex + 3).join(' ');
-  }
-
-  // Varijante za provjeru: ulica može uzeti 1, 2 ili 3 zadnje riječi prije broja
-  // (ili prije grada kad broja nema). Provjerom preko OSM-a bira se ona koja
-  // stvarno postoji u tom gradu.
-  const variants: { name: string; street: string }[] = [{ name: fields.name, street: fields.street }];
   const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
-  const boundary = numberIndex >= 0 ? numberIndex : tokens.length;
-  const usable: number[] = [];
-  for (let index = 0; index < boundary; index += 1) {
-    if (skip.has(index) || nameSet.has(index)) continue;
-    const token = tokens[index]!;
-    if (cityWords.has(flat(token)) || NAME_STOP.has(flat(token))) continue;
-    if (!isNameCandidate(token)) continue;
-    usable.push(index);
+
+  const wordIndexes: number[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (index === numberIndex) continue;
+    if (!isNameCandidate(tokens[index]!)) continue;
+    wordIndexes.push(index);
   }
-  const numberPart = numberIndex >= 0 ? tokens[numberIndex]! : null;
-  for (let width = Math.min(3, usable.length); width >= 1; width -= 1) {
-    const picked = usable.slice(usable.length - width);
-    const street = [...picked.map((index) => cap(tokens[index]!)), numberPart ?? '']
+  const beforeAll = wordIndexes.filter((index) => numberIndex < 0 || index < numberIndex);
+  const afterAll = numberIndex >= 0 ? wordIndexes.filter((index) => index > numberIndex) : [];
+
+  // 6) Dva moguća rasporeda:
+  //    - „ime pa ulica": Afan Kulaglic Brace Krso 15
+  //    - „ulica pa ime": Brace Krso 16 Afan Salihodzic
+  //    Ako poslije broja ima dvije ili više riječi, a prije njega najviše tri,
+  //    ulica je prva. Ulica nikad nije samo broj.
+  const streetFirst = numberIndex >= 0 && afterAll.length >= 2 && beforeAll.length <= 3;
+
+  const nameIdx = streetFirst ? afterAll.slice(0, 2) : beforeAll.slice(0, 2);
+  // Ponovljeno ime („Afan Kulaglic Afan Kulaglic …") ne ulazi u ulicu.
+  let beforePool = beforeAll.filter((index) => !nameIdx.includes(index));
+  if (!streetFirst && nameIdx.length) {
+    const first = flat(tokens[nameIdx[0]!]!);
+    const second = nameIdx[1] !== undefined ? flat(tokens[nameIdx[1]]!) : null;
+    if (second) {
+      while (beforePool.length >= 2 && flat(tokens[beforePool[0]!]!) === first && flat(tokens[beforePool[1]!]!) === second) {
+        beforePool = beforePool.slice(2);
+      }
+    }
+    while (beforePool.length && flat(tokens[beforePool[0]!]!) === first) beforePool = beforePool.slice(1);
+  }
+  const streetIdx = streetFirst ? beforeAll.slice(-3) : beforePool.slice(-3);
+
+  const nameText = (indexes: number[]) => indexes.map((index) => cap(tokens[index]!)).join(' ');
+  const streetText = (indexes: number[], withNumber: boolean) =>
+    [...indexes.map((index) => cap(tokens[index]!)), withNumber && numberIndex >= 0 ? numberToken() : '']
       .filter(Boolean)
       .join(' ')
       .trim();
-    if (!street || variants.some((variant) => variant.street.toLowerCase() === street.toLowerCase())) continue;
-    const firstUsable = usable.slice(0, Math.max(0, usable.length - width));
-    const nameWords = tokens
-      .slice(0, picked[0] ?? boundary)
-      .filter((token) => isNameCandidate(token))
-      .slice(0, 2)
-      .map(cap);
-    variants.push({ name: nameWords.join(' ') || fields.name, street });
-    void firstUsable;
+  const numberToken = () => (/^bb$/i.test(tokens[numberIndex]!) ? 'bb' : tokens[numberIndex]!);
+
+  fields.name = nameText(nameIdx);
+  if (numberIndex >= 0) {
+    fields.street = streetText(streetIdx, true);
+  } else {
+    const hintIndex = tokens.findIndex((token) => /^(ulica|ul\.?)$/i.test(token));
+    if (hintIndex >= 0) fields.street = tokens.slice(hintIndex + 1, hintIndex + 3).map(cap).join(' ');
+    if (!fields.street && beforeAll.length > 2) {
+      fields.street = streetText(beforeAll.slice(-2), false);
+      fields.name = nameText(beforeAll.slice(0, 2));
+    }
+  }
+
+  // 7) Varijante za provjeru preko OSM-a: ulica od 1, 2 ili 3 riječi, u oba
+  //    rasporeda; provjerom se potvrdi koja ulica stvarno postoji u gradu.
+  const variants: { name: string; street: string }[] = [{ name: fields.name, street: fields.street }];
+  const pushVariant = (name: string, street: string) => {
+    if (!street || /^\d+$/.test(street)) return;
+    if (variants.some((variant) => variant.street.toLowerCase() === street.toLowerCase())) return;
+    variants.push({ name: name || fields.name, street });
+  };
+
+  if (numberIndex >= 0) {
+    const nameBefore = nameText(beforePool.length ? beforePool.slice(0, 2) : beforeAll.slice(0, 2));
+    const nameAfter = nameText(afterAll.slice(0, 2));
+    const variantPool = streetFirst ? beforeAll : beforePool;
+    for (let width = Math.min(3, variantPool.length); width >= 1; width -= 1) {
+      const street = streetText(variantPool.slice(-width), true);
+      pushVariant(streetFirst ? nameAfter : nameBefore, street);
+    }
+    for (let width = Math.min(2, afterAll.length); width >= 1; width -= 1) {
+      const street = streetText(afterAll.slice(0, width), true);
+      pushVariant(nameBefore, street);
+    }
   }
 
   const missing: (keyof ShipmentFields)[] = [];
