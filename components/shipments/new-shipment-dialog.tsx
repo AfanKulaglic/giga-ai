@@ -197,7 +197,8 @@ export function NewShipmentDialog({
 
           {streetCheck === 'no' ? (
             <p className="rounded-lg border border-[hsl(var(--warning))]/50 bg-[hsl(var(--warning))]/[0.08] px-2 py-1.5 text-[10.5px] leading-relaxed">
-              Ulica nije potvrđena za taj grad. Provjeri da ime kupca nije upisano kao ulica.
+              Ulica nije potvrđena u tom gradu. Adresa je ostala tačno kako si je upisao — provjeri naziv
+              (moguće da je u mapi drugačiji, npr. „Ivana Gorana Kovačića").
             </p>
           ) : null}
 

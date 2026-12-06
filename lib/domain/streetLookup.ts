@@ -38,7 +38,7 @@ export async function verifyStreetInCity(street: string, city: string): Promise<
   try {
     lastCallAt = Date.now();
     const url =
-      'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ba&q=' +
+      'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&countrycodes=ba&q=' +
       encodeURIComponent(`${cleanStreet}, ${cleanCity}`);
     const res = await fetch(url, {
       headers: { 'User-Agent': 'GIGA.ai-asistent/1.0 (interna provjera adrese)' },
@@ -52,20 +52,35 @@ export async function verifyStreetInCity(street: string, city: string): Promise<
     const first = Array.isArray(rows) ? rows[0] : undefined;
     let result: StreetCheck = 'no';
     if (first) {
-      // Nominatim zna vratiti približan rezultat — provjeravamo da odgovor
-      // stvarno sadrži riječi ulice i grada, inače je "nije potvrđeno".
-      const haystack = flat(
-        [first.display_name ?? '', Object.values(first.address ?? {}).join(' ')].join(' '),
-      );
-      const streetFlat = flat(cleanStreet.replace(/\d+.*$/, ' '));
+      // Ulica iz odgovora (bez broja) mora odgovarati onome što je uneseno.
+      // Time se sprječava da „Kovačića 15" prođe kao ulica „Adema Kovačića 15".
+      const address = first.address ?? {};
+      const road = address.road ?? address.pedestrian ?? address.footway ?? address.residential ?? '';
+      const streetOnly = flat(cleanStreet.replace(/\d+\s*[a-zA-Z]?\s*$/, ''));
+      const normalizeStreet = (value: string) => flat(value).replace(/[^a-z0-9šđčćž]+/g, '');
+      const wanted = normalizeStreet(streetOnly);
+      const streetFlat = streetOnly;
       const streetWords = streetFlat.split(/[^a-z0-9šđčćž]+/i).filter((word) => word.length >= 3);
-      const cityFlat = flat(cleanCity);
-      const cityWords = cityFlat.split(/[^a-z0-9šđčćž]+/i).filter((word) => word.length >= 3);
-      const streetOk = streetWords.length ? streetWords.every((word) => haystack.includes(word)) : false;
+      const cityWords = flat(cleanCity)
+        .split(/[^a-z0-9šđčćž]+/i)
+        .filter((word) => word.length >= 3);
+
+      const containsAll = (haystack: string) => streetWords.every((word) => haystack.includes(word));
+      const haystack = flat([first.display_name ?? '', Object.values(address).join(' ')].join(' '));
+      const roadNormalized = normalizeStreet(road);
       const cityOk = cityWords.length ? cityWords.some((word) => haystack.includes(word)) : false;
-      result = streetOk && cityOk ? 'yes' : 'no';
-    }
-    cache.set(key, { at: Date.now(), result });
+
+      if (roadNormalized && wanted) {
+        // Ista ulica (do razmaka i dijakritike) ili je ulica dio dužeg naziva.
+        const roadOk =
+          roadNormalized === wanted ||
+          roadNormalized.startsWith(wanted) ||
+          wanted.startsWith(roadNormalized);
+        result = roadOk && cityOk ? 'yes' : 'no';
+      } else {
+        result = containsAll(haystack) && cityOk ? 'yes' : 'no';
+      }
+    }    cache.set(key, { at: Date.now(), result });
     if (cache.size > 500) cache.delete(cache.keys().next().value as string);
     return result;
   } catch {

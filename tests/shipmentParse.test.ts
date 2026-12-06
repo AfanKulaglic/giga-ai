@@ -131,6 +131,15 @@ describe('raspored ulica pa ime', () => {
     expect(fields.phone).toBe('067552144');
   });
 
+  it('adresa se ne skraćuje — ostaje pun naziv ulice', () => {
+    const { fields } = parseShipmentText('Adema Kovačića 15 Salko Redzic Bos Gradiska 065789456');
+    expect(fields.street).toBe('Adema Kovačića 15');
+    expect(fields.name).toBe('Salko Redzic');
+    expect(fields.phone).toBe('065789456');
+    expect(fields.city).toBe('Gradiška');
+    expect(fields.postalCode).toBe('78400');
+  });
+
   it('ulica nikad nije samo broj', () => {
     const { fields } = parseShipmentText('Brace Krso 16 Afan Salihodzic Vogosca');
     expect(fields.street).not.toMatch(/^\d+$/);

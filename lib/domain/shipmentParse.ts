@@ -215,7 +215,7 @@ export function parseShipmentText(raw: string): ShipmentParseResult {
   };
 
   if (numberIndex >= 0) {
-    const nameBefore = nameText(beforePool.length ? beforePool.slice(0, 2) : beforeAll.slice(0, 2));
+    const nameBefore = nameText(nameIdx.length ? nameIdx : beforeAll.slice(0, 2));
     const nameAfter = nameText(afterAll.slice(0, 2));
     const variantPool = streetFirst ? beforeAll : beforePool;
     for (let width = Math.min(3, variantPool.length); width >= 1; width -= 1) {
