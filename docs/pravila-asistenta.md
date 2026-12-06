@@ -315,3 +315,10 @@ Napomene za uređivanje:
 - Proizvodi koji nisu na stanju **ne ulaze** u spisak (R26/R31).
 - **Relevantnost**: prolaze samo proizvodi koji dijele najviše riječi sa pitanjem; opšte riječi („ormaric", „komoda", „stol") same ne dovlače tuđe artikle.
 - Provjereno: THALIA → **13 stavki** (svih 13 na stanju), MEDISPA → 2, PULSAR → 3 (77 i 102, bež i bijeli).
+
+**R48 — Obračun sa više proizvoda na stranici Proizvodi (07.12.2026)**
+- Svaka kartica ima **dva dugmeta**: **„U obračun"** (količina i popust) i **„Detalji"** (otvara modal proizvoda kao i do sada).
+- „U obračun" otvara mali prozor sa **količinom i popustom (%)**, sa živim obračunom: cijena bez popusta, cijena sa popustom, ukupno za tu količinu.
+- Odabrani proizvodi idu u **obračun** (donji lijevi ugao, kao chat): svaka stavka pokazuje **količinu × cijenu sa popustom = iznos**, a ispod je **ukupno**, ušteda i dugme **„Kopiraj obračun"**.
+- Obračun pamti **više različitih proizvoda**, svaki sa svojom količinom i popustom; dugme na kartici tada piše **„U obračunu"**.
+- Obračun se čuva u pregledniku (`localStorage`), pa se ne gubi pri osvježavanju stranice.

@@ -1,15 +1,19 @@
 'use client';
 
 import * as React from 'react';
-import { ArrowDownWideNarrow, Check, ChevronDown, Filter, ImageOff, Package, PackageX, RefreshCw, Search, Truck, X } from 'lucide-react';
+import { ArrowDownWideNarrow, Calculator, Check, Eye, ChevronDown, Filter, ImageOff, Package, PackageX, RefreshCw, Search, Truck, X } from 'lucide-react';
 import { apiFetch } from '@/lib/client/api';
 import type { Product } from '@/lib/domain/types';
 import { Badge, Button, EmptyState, Input, Spinner } from '@/components/ui/primitives';
 import { ProductDetailDialog } from '@/components/products/product-detail-dialog';
+import { AddToQuoteDialog } from '@/components/products/add-to-quote-dialog';
+import { QuoteDock } from '@/components/products/quote-dock';
+import { loadQuote, saveQuote, type QuoteItem } from '@/lib/client/quoteSelection';
 import { SearchSelect } from '@/components/ui/search-select';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/domain/money';
+import { cn } from '@/lib/utils';
 
 const PAGE_SIZE = 36;
 
@@ -167,6 +171,35 @@ export default function ProductsPage() {
     observer.observe(node);
     return () => observer.disconnect();
   }, [buildUrl, hasMore, items.length]);
+
+  // ——— Obračun: više proizvoda, svaki sa svojom količinom i popustom ———
+  const [quote, setQuote] = React.useState<QuoteItem[]>(() => loadQuote());
+  const [quoteProduct, setQuoteProduct] = React.useState<ProductRow | null>(null);
+  // Pragovi popusta dolaze iz Postavki (kalkulator → pravila količine).
+  const [discountRules, setDiscountRules] = React.useState<{ minQuantity: number; percent: number }[]>([]);
+  React.useEffect(() => {
+    apiFetch<{ settings: { calculator?: { discountRules?: { type: string; enabled: boolean; percent: number | null; minQuantity: number | null }[] } } }>(
+      '/api/settings',
+    )
+      .then((data) => {
+        const rules = (data.settings?.calculator?.discountRules ?? [])
+          .filter((rule) => rule.enabled && rule.type === 'quantity' && (rule.percent ?? 0) > 0)
+          .map((rule) => ({ minQuantity: rule.minQuantity ?? 2, percent: rule.percent ?? 0 }));
+        setDiscountRules(rules);
+      })
+      .catch(() => setDiscountRules([]));
+  }, []);
+
+  React.useEffect(() => {
+    saveQuote(quote);
+  }, [quote]);
+
+  const addToQuote = React.useCallback((item: QuoteItem) => {
+    setQuote((prev) => {
+      const rest = prev.filter((entry) => entry.productId !== item.productId);
+      return [...rest, item];
+    });
+  }, []);
 
   const openProduct = React.useCallback((id: string) => {
     setSelectedId(id);
@@ -343,15 +376,18 @@ export default function ProductsPage() {
           <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8">
             {items.map((product) => {
               const stock = stockOf(product);
+              const selected = quote.some((item) => item.productId === product.id);
               const totalPrice =
                 typeof product.price === 'number' && product.delivery
                   ? product.price + product.delivery.amount
                   : null;
               return (
-                <li key={product.id}>
+                <li key={product.id} className="h-full">
+                  <div className="group flex h-full w-full flex-col overflow-hidden rounded-xl border bg-background transition-colors hover:border-primary/40 hover:shadow-sm">
                   <button
                     onClick={() => openProduct(product.id)}
-                    className="group flex h-full w-full flex-col overflow-hidden rounded-xl border bg-background text-left transition-colors hover:border-primary/40 hover:shadow-sm"
+                    className="flex min-h-0 flex-1 flex-col text-left"
+                    title="Otvori detalje proizvoda"
                   >
                     <span className="relative grid aspect-square w-full place-items-center overflow-hidden bg-surface">
                       {product.images?.[0] ? (
@@ -407,6 +443,31 @@ export default function ProductsPage() {
                       ) : null}
                     </span>
                   </button>
+                  <div className="flex gap-1 px-1.5 pb-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setQuoteProduct(product)}
+                      className={cn(
+                        'flex h-6 flex-1 items-center justify-center gap-1 rounded-md border text-[10px] font-medium transition-colors',
+                        selected
+                          ? 'border-[hsl(var(--success)/0.5)] bg-[hsl(var(--success)/0.12)] text-[hsl(var(--success))]'
+                          : 'border-border bg-muted/40 hover:border-primary/50 hover:bg-primary/10 hover:text-foreground',
+                      )}
+                      title="Dodaj u obračun (količina i popust)"
+                    >
+                      <Calculator className="h-3 w-3" />
+                      {selected ? 'U obračunu' : 'U obračun'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openProduct(product.id)}
+                      className="flex h-6 flex-1 items-center justify-center gap-1 rounded-md border border-border bg-background text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                      title="Otvori detalje, opis i specifikacije"
+                    >
+                      <Eye className="h-3 w-3" /> Detalji
+                    </button>
+                  </div>
+                  </div>
                 </li>
               );
             })}
@@ -414,8 +475,8 @@ export default function ProductsPage() {
         )}
       </div>
 
-      {/* senzor za beskonačno učitavanje */}
-      <div ref={sentinel} className="h-10" />
+      {/* senzor za beskonačno učitavanje; donji razmak čuva zadnji red od obrачun-doka */}
+      <div ref={sentinel} className={quote.length ? 'h-[300px]' : 'h-10'} />
       {loadingMore ? (
         <div className="flex items-center justify-center py-3 text-[11.5px] text-muted-foreground">
           <Spinner className="mr-1.5 h-3.5 w-3.5" /> učitavam još…
@@ -432,6 +493,34 @@ export default function ProductsPage() {
         onClose={() => setSelectedId(null)}
         onSaved={() => setReloadKey((value) => value + 1)}
         onOpenProduct={(id) => openProduct(id)}
+      />
+
+      <AddToQuoteDialog
+        product={
+          quoteProduct && typeof quoteProduct.price === 'number'
+            ? {
+                productId: quoteProduct.id,
+                name: quoteProduct.name,
+                sku: quoteProduct.sku ?? null,
+                unitPrice: quoteProduct.price,
+                currency: quoteProduct.currency,
+              }
+            : null
+        }
+        existing={quote.find((item) => item.productId === quoteProduct?.id) ?? null}
+        rules={discountRules}
+        onClose={() => setQuoteProduct(null)}
+        onSave={addToQuote}
+      />
+
+      <QuoteDock
+        items={quote}
+        onRemove={(productId) => setQuote((prev) => prev.filter((item) => item.productId !== productId))}
+        onEdit={(item) => {
+          const found = items.find((row) => row.id === item.productId);
+          if (found) setQuoteProduct(found);
+        }}
+        onClear={() => setQuote([])}
       />
     </div>
   );
