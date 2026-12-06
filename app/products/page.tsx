@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { ArrowDownWideNarrow, Calculator, Check, Eye, ChevronDown, Filter, ImageOff, Package, PackageX, RefreshCw, Search, Truck, X } from 'lucide-react';
 import { apiFetch } from '@/lib/client/api';
-import type { Product } from '@/lib/domain/types';
+import type { CalculatorConfig, Product } from '@/lib/domain/types';
 import { Badge, Button, EmptyState, Input, Spinner } from '@/components/ui/primitives';
 import { ProductDetailDialog } from '@/components/products/product-detail-dialog';
 import { AddToQuoteDialog } from '@/components/products/add-to-quote-dialog';
@@ -177,11 +177,11 @@ export default function ProductsPage() {
   const [quoteProduct, setQuoteProduct] = React.useState<ProductRow | null>(null);
   // Pragovi popusta dolaze iz Postavki (kalkulator → pravila količine).
   const [discountRules, setDiscountRules] = React.useState<{ minQuantity: number; percent: number }[]>([]);
+  const [calculator, setCalculator] = React.useState<CalculatorConfig | null>(null);
   React.useEffect(() => {
-    apiFetch<{ settings: { calculator?: { discountRules?: { type: string; enabled: boolean; percent: number | null; minQuantity: number | null }[] } } }>(
-      '/api/settings',
-    )
+    apiFetch<{ settings: { calculator: CalculatorConfig } }>('/api/settings')
       .then((data) => {
+        setCalculator(data.settings?.calculator ?? null);
         const rules = (data.settings?.calculator?.discountRules ?? [])
           .filter((rule) => rule.enabled && rule.type === 'quantity' && (rule.percent ?? 0) > 0)
           .map((rule) => ({ minQuantity: rule.minQuantity ?? 2, percent: rule.percent ?? 0 }));
@@ -476,7 +476,7 @@ export default function ProductsPage() {
       </div>
 
       {/* senzor za beskonačno učitavanje; donji razmak čuva zadnji red od obrачun-doka */}
-      <div ref={sentinel} className={quote.length ? 'h-[300px]' : 'h-10'} />
+      <div ref={sentinel} className="h-10" />
       {loadingMore ? (
         <div className="flex items-center justify-center py-3 text-[11.5px] text-muted-foreground">
           <Spinner className="mr-1.5 h-3.5 w-3.5" /> učitavam još…
@@ -504,6 +504,8 @@ export default function ProductsPage() {
                 sku: quoteProduct.sku ?? null,
                 unitPrice: quoteProduct.price,
                 currency: quoteProduct.currency,
+                weightKg: (quoteProduct as ProductRow).weightKg ?? null,
+                imageUrl: quoteProduct.images?.[0] ?? null,
               }
             : null
         }
@@ -515,6 +517,7 @@ export default function ProductsPage() {
 
       <QuoteDock
         items={quote}
+        calculator={calculator}
         onRemove={(productId) => setQuote((prev) => prev.filter((item) => item.productId !== productId))}
         onEdit={(item) => {
           const found = items.find((row) => row.id === item.productId);

@@ -318,7 +318,8 @@ Napomene za uređivanje:
 
 **R48 — Obračun sa više proizvoda na stranici Proizvodi (07.12.2026)**
 - Svaka kartica ima **dva dugmeta**: **„U obračun"** (količina i popust) i **„Detalji"** (otvara modal proizvoda kao i do sada).
-- „U obračun" otvara mali prozor sa **količinom i popustom (%)**, sa živim obračunom: cijena bez popusta, cijena sa popustom, ukupno za tu količinu.
-- Odabrani proizvodi idu u **obračun** (donji lijevi ugao, kao chat): svaka stavka pokazuje **količinu × cijenu sa popustom = iznos**, a ispod je **ukupno**, ušteda i dugme **„Kopiraj obračun"**.
+- „U obračun" otvara mali prozor gdje je **prvo polje popust (%)**, pa količina (kao u modalu detalja), sa živim obračunom: cijena bez popusta, cijena sa popustom, težina i ukupno za tu količinu.
+- Odabrani proizvodi idu u **obračun u donjem DESNOM uglu** (kao chat): svaka stavka ima **sliku**, `količina × cijena sa popustom`, **težinu (težina komada × količina)** i iznos.
+- Na kraju obračuna piše **ukupna težina svih stavki**, iz nje se računa **dostava u markama** po tabeli (R44), pa **ukupno sa dostavom** i dugme **„Kopiraj obračun"**.
 - Obračun pamti **više različitih proizvoda**, svaki sa svojom količinom i popustom; dugme na kartici tada piše **„U obračunu"**.
 - Obračun se čuva u pregledniku (`localStorage`), pa se ne gubi pri osvježavanju stranice.

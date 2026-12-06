@@ -18,7 +18,15 @@ export function AddToQuoteDialog({
   onClose,
   onSave,
 }: {
-  product: { productId: string; name: string; sku: string | null; unitPrice: number; currency: string } | null;
+  product: {
+    productId: string;
+    name: string;
+    sku: string | null;
+    unitPrice: number;
+    currency: string;
+    weightKg?: number | null;
+    imageUrl?: string | null;
+  } | null;
   /** Postojeća stavka za isti proizvod — tada se vrijednosti uređuju. */
   existing?: QuoteItem | null;
   rules: { minQuantity: number; percent: number }[];
@@ -37,6 +45,7 @@ export function AddToQuoteDialog({
   const count = Math.max(1, Math.floor(Number(quantity.replace(',', '.')) || 1));
   const percent = Math.min(90, Math.max(0, Number(discount.replace(',', '.')) || 0));
 
+  const weightKg = typeof product?.weightKg === 'number' && product.weightKg > 0 ? product.weightKg : null;
   const draft: QuoteItem | null = product
     ? {
         productId: product.productId,
@@ -46,6 +55,8 @@ export function AddToQuoteDialog({
         currency: product.currency,
         quantity: count,
         discountPercent: percent,
+        weightKg,
+        imageUrl: product.imageUrl ?? null,
       }
     : null;
 
@@ -61,17 +72,6 @@ export function AddToQuoteDialog({
         <DialogBody className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
-              <span className="text-[11px] text-muted-foreground">Količina (komada)</span>
-              <Input
-                type="number"
-                min={1}
-                value={quantity}
-                onChange={(event) => setQuantity(event.target.value)}
-                onFocus={(event) => event.currentTarget.select()}
-                className="h-8 text-[13px]"
-              />
-            </label>
-            <label className="space-y-1">
               <span className="text-[11px] text-muted-foreground">Popust (%)</span>
               <Input
                 type="number"
@@ -80,6 +80,17 @@ export function AddToQuoteDialog({
                 step="0.5"
                 value={discount}
                 onChange={(event) => setDiscount(event.target.value)}
+                onFocus={(event) => event.currentTarget.select()}
+                className="h-8 text-[13px]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-muted-foreground">Količina (komada)</span>
+              <Input
+                type="number"
+                min={1}
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
                 onFocus={(event) => event.currentTarget.select()}
                 className="h-8 text-[13px]"
               />
@@ -115,6 +126,12 @@ export function AddToQuoteDialog({
               <span className="text-muted-foreground">Cijena sa popustom</span>
               <span className="font-medium tabular-nums">
                 {draft ? formatMoney(unitAfterDiscount(draft), draft.currency) : '—'}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Težina ({count} kom)</span>
+              <span className="tabular-nums">
+                {weightKg ? `${(Math.round(weightKg * count * 100) / 100).toLocaleString('bs-BA')} kg` : 'nije unesena'}
               </span>
             </div>
             <div className="flex justify-between border-t pt-1">
