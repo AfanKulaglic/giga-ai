@@ -190,7 +190,7 @@ async function readArticle(page: import('puppeteer-core').Page, sku: string): Pr
       const label = match[1]!.trim();
       const value = match[2]!.trim();
       if (!value || specs.some((entry) => entry.label.toLowerCase() === label.toLowerCase())) continue;
-      specs.push({ label, value: value.slice(0, 160) });
+      specs.push({ label, value: value.slice(0, 500) });
     }
   }
 
