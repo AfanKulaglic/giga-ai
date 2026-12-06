@@ -54,6 +54,15 @@ export function QuoteDock({
   // bs-BA decimalni zarez; bez grupisanja hiljada da se ne zamijeni sa decimalom.
   const kg = (value: number) => value.toFixed(3).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',');
 
+  const copyNumber = async (value: number) => {
+    try {
+      await navigator.clipboard.writeText(value.toFixed(2));
+      toast({ title: 'Kopirano', description: value.toFixed(2) });
+    } catch {
+      toast({ title: 'Kopiranje nije uspjelo', tone: 'error' });
+    }
+  };
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(
@@ -71,7 +80,7 @@ export function QuoteDock({
   };
 
   return (
-    <div className="fixed bottom-3 right-3 z-40 w-[410px] overflow-hidden rounded-xl border bg-surface shadow-2xl">
+    <div className="fixed bottom-3 right-3 z-40 w-[372px] overflow-hidden rounded-xl border bg-surface shadow-2xl">
       <div className="flex items-center gap-1.5 border-b bg-muted/50 px-2.5 py-2">
         <Calculator className="h-3.5 w-3.5 text-primary" />
         <button
@@ -107,7 +116,7 @@ export function QuoteDock({
               return (
                 <li key={item.productId} className="group flex items-start gap-2.5 px-3 py-2.5">
                   {/* Slika proizvoda — agent odmah vidi o čemu je riječ. */}
-                  <div className="relative grid h-[112px] w-[112px] shrink-0 place-items-center overflow-hidden rounded-lg border bg-surface">
+                  <div className="relative grid h-[92px] w-[92px] shrink-0 place-items-center overflow-hidden rounded-lg border bg-surface">
                     <Package className="h-6 w-6 text-muted-foreground" aria-hidden />
                     {item.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -142,13 +151,22 @@ export function QuoteDock({
                           {item.quantity} kom = {formatMoney(lineTotal(item), item.currency)}
                         </strong>
                       </span>
-                      <span className="shrink-0 text-[13px] font-semibold tabular-nums">
-                        {formatMoney(unitAfterDiscount(item), item.currency)}
+                      <span className="flex shrink-0 items-center gap-1">
+                        {/* Klik na cijenu kopira samo broj sa dvije decimale (npr. 52.12). */}
+                        <button
+                          type="button"
+                          onClick={() => void copyNumber(unitAfterDiscount(item))}
+                          title="Kopiraj cijenu po komadu"
+                          className="text-[13px] font-semibold tabular-nums transition-colors hover:text-primary"
+                        >
+                          {formatMoney(unitAfterDiscount(item), item.currency)}
+                        </button>
                         {item.discountPercent > 0 ? (
-                          <span className="ml-1 rounded bg-[hsl(var(--success)/0.15)] px-1 text-[10px] font-semibold text-[hsl(var(--success))]">
+                          <span className="rounded bg-[hsl(var(--success)/0.15)] px-1 text-[10px] font-semibold text-[hsl(var(--success))]">
                             −{item.discountPercent}%
                           </span>
                         ) : null}
+                        <span className="text-[10.5px] text-muted-foreground tabular-nums">× {item.quantity}</span>
                       </span>
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
