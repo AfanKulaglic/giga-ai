@@ -27,12 +27,15 @@ export function QuoteDock({
   onRemove,
   onEdit,
   onClear,
+  onOpenProduct,
 }: {
   items: QuoteItem[];
   calculator?: CalculatorConfig | null;
   onRemove: (productId: string) => void;
   onEdit: (item: QuoteItem) => void;
   onClear: () => void;
+  /** Klik na stavku otvara isti modal sa detaljima kao na stranici Proizvodi. */
+  onOpenProduct?: (productId: string) => void;
 }) {
   const [open, setOpen] = React.useState(true);
   const { toast } = useToast();
@@ -114,7 +117,12 @@ export function QuoteDock({
                     ? fallbackKg
                     : 0;
               return (
-                <li key={item.productId} className="group flex items-start gap-2 px-2.5 py-2">
+                <li
+                  key={item.productId}
+                  className="group flex cursor-pointer items-start gap-2 px-2.5 py-2 transition-colors hover:bg-muted/40"
+                  onClick={() => onOpenProduct?.(item.productId)}
+                  title="Otvori detalje proizvoda"
+                >
                   {/* Slika proizvoda — agent odmah vidi o čemu je riječ. */}
                   <div className="relative grid h-[74px] w-[74px] shrink-0 place-items-center overflow-hidden rounded-lg border bg-surface">
                     <Package className="h-5 w-5 text-muted-foreground" aria-hidden />
@@ -137,10 +145,24 @@ export function QuoteDock({
                     <div className="flex items-start gap-1">
                       <p className="line-clamp-2 flex-1 text-[12px] font-medium leading-[1.3]">{item.name}</p>
                       <span className="flex shrink-0 gap-1 opacity-60 transition-opacity group-hover:opacity-100">
-                        <button type="button" onClick={() => onEdit(item)} title="Izmijeni popust ili količinu">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onEdit(item);
+                          }}
+                          title="Izmijeni popust ili količinu"
+                        >
                           <Pencil className="h-3 w-3 text-muted-foreground hover:text-foreground" />
                         </button>
-                        <button type="button" onClick={() => onRemove(item.productId)} title="Ukloni iz obračuna">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onRemove(item.productId);
+                          }}
+                          title="Ukloni iz obračuna"
+                        >
                           <X className="h-3 w-3 text-muted-foreground hover:text-foreground" />
                         </button>
                       </span>
@@ -153,7 +175,10 @@ export function QuoteDock({
                         {/* Klik na cijenu kopira samo broj sa dvije decimale (npr. 52.12). */}
                         <button
                           type="button"
-                          onClick={() => void copyNumber(unitAfterDiscount(item))}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void copyNumber(unitAfterDiscount(item));
+                          }}
                           title="Kopiraj cijenu po komadu"
                           className="text-[12.5px] font-bold tabular-nums transition-colors hover:text-primary"
                         >
@@ -224,9 +249,18 @@ export function QuoteDock({
                 Dostava
                 {delivery && delivery.upToKg ? ` (do ${kg(delivery.upToKg)} kg)` : ''}
               </span>
-              <span className="text-[12px] font-semibold tabular-nums text-foreground">
-                {delivery ? formatMoney(delivery.amount, delivery.currency) : '________ KM'}
-              </span>
+              {delivery ? (
+                <button
+                  type="button"
+                  onClick={() => void copyNumber(delivery.amount)}
+                  title="Kopiraj cijenu dostave"
+                  className="text-[12px] font-semibold tabular-nums text-foreground transition-colors hover:text-primary"
+                >
+                  {formatMoney(delivery.amount, delivery.currency)}
+                </button>
+              ) : (
+                <span className="text-[12px] font-semibold tabular-nums text-foreground">________ KM</span>
+              )}
             </div>
 
             <div className="flex items-baseline justify-between border-t pt-1">

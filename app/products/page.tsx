@@ -518,6 +518,7 @@ export default function ProductsPage() {
       <QuoteDock
         items={quote}
         calculator={calculator}
+        onOpenProduct={(productId) => openProduct(productId)}
         onRemove={(productId) => setQuote((prev) => prev.filter((item) => item.productId !== productId))}
         onEdit={(item) => {
           const found = items.find((row) => row.id === item.productId);
