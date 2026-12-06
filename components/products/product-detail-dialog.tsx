@@ -1,8 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { Boxes, Check, ExternalLink, ImageOff, PackageX, Pencil, Plus, Trash2, Truck, X } from 'lucide-react';
-import { NewShipmentDialog } from '@/components/shipments/new-shipment-dialog';
+import { Boxes, Check, Copy, ExternalLink, ImageOff, PackageX, Pencil, Plus, Trash2, Truck, X } from 'lucide-react';
+
 import { apiFetch } from '@/lib/client/api';
 import { quoteForQuantity } from '@/lib/domain/quantityQuote';
 import { tierForWeightKg } from '@/lib/domain/weightDelivery';
@@ -337,7 +337,6 @@ export function ProductDetailDialog({
   onOpenProduct?: (id: string) => void;
 }) {
   const { toast } = useToast();
-  const [shipmentOpen, setShipmentOpen] = React.useState(false);
   const [product, setProduct] = React.useState<Product | null>(null);
   const [rows, setRows] = React.useState<Row[]>([]);
   const [weightKg, setWeightKg] = React.useState<number | null>(null);
@@ -546,6 +545,22 @@ export function ProductDetailDialog({
     };
   }, [weightKg, tiers, fallbackKg]);
 
+  /** Dimenzije kao čitljiv tekst: DUŽINA: 120 cm / ŠIRINA: 40 cm / VISINA: 30 cm. */
+  const copyDimensions = async () => {
+    const lines = [
+      num(dims.lengthCm) !== null ? `DUŽINA: ${dims.lengthCm} cm` : null,
+      num(dims.widthCm) !== null ? `ŠIRINA: ${dims.widthCm} cm` : null,
+      num(dims.heightCm) !== null ? `VISINA: ${dims.heightCm} cm` : null,
+    ].filter(Boolean) as string[];
+    if (!lines.length) return;
+    try {
+      await navigator.clipboard.writeText(lines.join(String.fromCharCode(10)));
+      toast({ title: 'Dimenzije kopirane', description: lines.join(' · ') });
+    } catch {
+      toast({ title: 'Kopiranje nije uspjelo', description: 'Označi tekst ručno.', tone: 'error' });
+    }
+  };
+
   const save = async () => {
     if (!product) return;
     setSaving(true);
@@ -652,25 +667,20 @@ export function ProductDetailDialog({
                 >
                   giga.ba <ExternalLink className="h-3 w-3" />
                 </a>
-                <button
-                  type="button"
-                  onClick={() => setShipmentOpen(true)}
-                  title="Nova pošiljka"
+                {/* Žuto dugme: vodi na isti GigaHub artikal kao nekadašnje „Skladište". */}
+                <a
+                  href={product.sku ? `https://gigahub.ba/article/${product.sku}/a` : 'https://gigahub.ba/admin/articles'}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={
+                    product.sku
+                      ? `Nova pošiljka — otvara artikal ${product.sku} u skladištu`
+                      : 'Nova pošiljka — otvara skladište (artikal nema šifru)'
+                  }
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-400 px-2.5 text-[12px] font-semibold text-blue-900 transition-colors hover:bg-amber-300"
                 >
                   <Truck className="h-3.5 w-3.5 text-blue-700" /> Nova pošiljka
-                </button>
-                {product.sku ? (
-                  <a
-                    href={`https://gigahub.ba/article/${product.sku}/a`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    title="Otvori artikal u skladištu (šifra = SKU)"
-                  >
-                    Skladište <ExternalLink className="h-3 w-3" />
-                  </a>
-                ) : null}
+                </a>
                 {editing ? (
                   <>
                     <Button variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={saving}>
@@ -939,7 +949,19 @@ export function ProductDetailDialog({
                     </div>
 
                     <div className="rounded-lg border p-2">
-                      <SectionTitle>Dimenzije artikla</SectionTitle>
+                      <div className="flex items-center justify-between">
+                        <SectionTitle>Dimenzije artikla</SectionTitle>
+                        {dimsSaneMain.length ? (
+                          <button
+                            type="button"
+                            onClick={() => copyDimensions()}
+                            title="Kopiraj dimenzije kao tekst"
+                            className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10.5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          >
+                            <Copy className="h-3 w-3" /> Kopiraj dimenzije
+                          </button>
+                        ) : null}
+                      </div>
                       {dimsSaneMain.length ? (
                         <div className="grid grid-cols-3 gap-1.5">
                           <Kpi label="Dužina" value={`${dims.lengthCm ?? '—'}`} hint="cm" tone="muted" />
@@ -1128,14 +1150,6 @@ export function ProductDetailDialog({
           </div>
         )}
       </DialogContent>
-
-      {/* Modal na modal: priprema pošiljke ostaje preko proizvoda. */}
-      <NewShipmentDialog
-        open={shipmentOpen}
-        onOpenChange={setShipmentOpen}
-        productName={product?.name ?? null}
-        sku={product?.sku ?? null}
-      />
     </Dialog>
   );
 }

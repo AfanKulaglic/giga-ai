@@ -18,6 +18,7 @@ type Tile = {
 export default function ShipmentsPage() {
   const [open, setOpen] = React.useState(false);
   const [productName, setProductName] = React.useState<string | null>(null);
+  const [sku, setSku] = React.useState<string | null>(null);
 
   // Dolazak sa taba Proizvodi: /posiljke?nova=1&proizvod=...
   React.useEffect(() => {
@@ -25,6 +26,7 @@ export default function ShipmentsPage() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('nova') === '1') setOpen(true);
     setProductName(params.get('proizvod'));
+    setSku(params.get('sku'));
   }, []);
 
   const tiles: Tile[] = [
@@ -118,7 +120,7 @@ export default function ShipmentsPage() {
         </p>
       </div>
 
-      <NewShipmentDialog open={open} onOpenChange={setOpen} productName={productName} />
+      <NewShipmentDialog open={open} onOpenChange={setOpen} productName={productName} sku={sku} />
     </div>
   );
 }
