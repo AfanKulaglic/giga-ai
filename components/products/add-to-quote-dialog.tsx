@@ -60,6 +60,13 @@ export function AddToQuoteDialog({
       }
     : null;
 
+  // Dozvoljeni popusti dolaze iz Postavki (npr. 5%, 7%, 10%). Sve ostalo je greska.
+  const allowedPercents = React.useMemo(
+    () => [...new Set(rules.map((rule) => rule.percent).filter((value) => value > 0))].sort((a, b) => a - b),
+    [rules],
+  );
+  const discountInvalid = percent > 0 && allowedPercents.length > 0 && !allowedPercents.includes(percent);
+
   const presets = [...rules]
     .filter((rule) => rule.percent > 0 && rule.minQuantity > 0)
     .sort((a, b) => a.minQuantity - b.minQuantity)
@@ -81,7 +88,12 @@ export function AddToQuoteDialog({
                 value={discount}
                 onChange={(event) => setDiscount(event.target.value)}
                 onFocus={(event) => event.currentTarget.select()}
-                className="h-8 text-[13px]"
+                aria-invalid={discountInvalid}
+                className={
+                  discountInvalid
+                    ? 'h-8 border-red-500 text-[13px] font-semibold text-red-500 focus-visible:ring-red-500'
+                    : 'h-8 text-[13px]'
+                }
               />
             </label>
             <label className="space-y-1">
@@ -96,6 +108,12 @@ export function AddToQuoteDialog({
               />
             </label>
           </div>
+
+          {discountInvalid ? (
+            <p className="-mt-1 text-[11px] font-medium text-red-500">
+              Popust {percent}% ne postoji — dozvoljeno je {allowedPercents.map((value) => `${value}%`).join(', ')}.
+            </p>
+          ) : null}
 
           {presets.length ? (
             <div className="flex flex-wrap gap-1">

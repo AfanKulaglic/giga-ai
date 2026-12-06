@@ -206,6 +206,12 @@ function QuickCalculator({
   const kg = (value: number) => value.toLocaleString('bs-BA');
   const kgWeight = (value: number) => `${kg(value)} kg`;
 
+  // Dozvoljeni popusti iz Postavki (npr. 5%, 7%, 10%); sve ostalo je greska.
+  const allowedPercents = [...new Set(rules.map((rule) => rule.percent).filter((value) => value > 0))].sort(
+    (a, b) => a - b,
+  );
+  const discountInvalid = percent > 0 && allowedPercents.length > 0 && !allowedPercents.includes(percent);
+
   const presets = [...rules]
     .filter((rule) => rule.percent > 0)
     .sort((a, b) => a.minQuantity - b.minQuantity)
@@ -237,7 +243,18 @@ function QuickCalculator({
             value={discount}
             onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => setDiscount(event.target.value)}
+            aria-invalid={discountInvalid}
+            className={
+              discountInvalid
+                ? 'border-red-500 font-semibold text-red-500 focus-visible:ring-red-500'
+                : undefined
+            }
           />
+          {discountInvalid ? (
+            <span className="mt-1 block text-[10.5px] font-medium text-red-500">
+              ne postoji — dozvoljeno: {allowedPercents.map((value) => `${value}%`).join(', ')}
+            </span>
+          ) : null}
         </Field>
         <Field label="Komada">
           <Input
