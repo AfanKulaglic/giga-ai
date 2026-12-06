@@ -174,7 +174,7 @@ export function QuoteDock({
                         ) : item.quantity > 1 ? (
                           <>
                             težina {kg(unitWeight)} kg × {item.quantity} —{' '}
-                            <strong className="font-semibold text-foreground">ukupno {kg(weight)} kg</strong>
+                            <strong className="font-semibold text-foreground">{kg(weight)} kg</strong>
                           </>
                         ) : (
                           <>
