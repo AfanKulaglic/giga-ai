@@ -1,3 +1,4 @@
+import { tierForWeightKg } from './weightDelivery';
 import type { CalculatorConfig, DiscountRule, DeliveryRule } from './types';
 import { formatMoney, percentOfCents, toCents } from './money';
 
@@ -367,11 +368,13 @@ export function calculateOrder(input: CalculateInput): CalculationResult {
         };
       }
 
-      const tier = tiers.find((t) => totalWeightKg <= t.upToKg) ?? null;
-      if (!tier) {
-        // Preko najvece tarife: kupac i dalje dobija broj (najveca tarifa), a
-        // agent dobija napomenu da provjeri — nikad praznina u poruci (R34).
-        const heaviest = tiers[tiers.length - 1]!;
+      const tier = tierForWeightKg(totalWeightKg, tiers);
+      if (!tier) return null;
+
+      // Preko najveće tarife: kupac i dalje dobija broj (najveća tarifa), a
+      // agent dobija napomenu da provjeri — nikad praznina u poruci (R34).
+      const heaviest = tiers[tiers.length - 1]!;
+      if (totalWeightKg > heaviest.upToKg) {
         issues.push({
           code: 'WEIGHT_OVER_LIMIT',
           message: `Ukupna težina ${totalWeightKg} kg prelazi najveću tarifu (${heaviest.upToKg} kg) — primijenjena je najveća tarifa, provjerite cijenu dostave.`,

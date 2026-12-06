@@ -1,3 +1,4 @@
+import { tierForWeightKg } from './weightDelivery';
 import type { WeightTier } from './types';
 
 export interface QuantityQuoteInput {
@@ -48,11 +49,7 @@ export function quoteForQuantity(input: QuantityQuoteInput): QuantityQuote {
   const totalWeightKg =
     effectiveWeight !== null && quantity > 0 ? Math.round(effectiveWeight * quantity * 1000) / 1000 : 0;
 
-  const tiers = [...input.tiers].filter((tier) => tier.enabled).sort((a, b) => a.upToKg - b.upToKg);
-  const tier =
-    quantity > 0 && totalWeightKg > 0 && tiers.length
-      ? tiers.find((entry) => totalWeightKg <= entry.upToKg) ?? tiers[tiers.length - 1]!
-      : null;
+  const tier = quantity > 0 && totalWeightKg > 0 ? tierForWeightKg(totalWeightKg, input.tiers) : null;
 
   const delivery = tier ? tier.amount : 0;
   return {

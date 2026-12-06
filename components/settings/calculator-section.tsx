@@ -283,6 +283,8 @@ export function CalculatorSection() {
               <div className="space-y-1 rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5">
                 <p className="text-[10.5px] leading-tight text-muted-foreground">
                   Zvanična tabela: 10→10, 20→12, 30→15, 40→25, 50→30, 60→40, 70→42, 80→45, 90→55, 100→60 KM.
+                  Prelaz je 2 kg prije granice: tarifa „do 10 kg" važi do 7,99 kg, a od 8 kg se plaća sljedeća
+                  (12 KM), od 18 kg sljedeća (15 KM), od 28 kg sljedeća (25 KM) itd.
                   Ako se iznos ovdje promijeni ili tarifa isključi, aplikacija ga pri sljedećem učitavanju vraća na
                   zvaničnu vrijednost.
                 </p>

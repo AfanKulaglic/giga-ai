@@ -33,28 +33,24 @@ describe('zvanična tabela dostave (R32)', () => {
     expect(weightTiersMatchGiga(defaultSettings().calculator.weightTiers)).toBe(true);
   });
 
-  it('granice težine daju tačan iznos', () => {
+  it('prelaz je 2 kg prije granice (R44)', () => {
     const cases: [number, number][] = [
       [0.5, 10],
-      [10, 10],
-      [10.1, 12],
-      [20, 12],
-      [25, 15],
-      [30, 15],
-      [35, 25],
-      [40, 25],
-      [45, 30],
-      [50, 30],
-      [55, 40],
-      [60, 40],
-      [65, 42],
-      [70, 42],
-      [75, 45],
-      [80, 45],
-      [85, 55],
-      [90, 55],
-      [95, 60],
-      [100, 60],
+      [7.9, 10],
+      [8, 12],
+      [10, 12],
+      [17.9, 12],
+      [18, 15],
+      [20, 15],
+      [27.9, 15],
+      [28, 25],
+      [38, 30],
+      [48, 40],
+      [58, 42],
+      [68, 45],
+      [78, 55],
+      [88, 60],
+      [98, 60],
       [130, 60],
     ];
     for (const [weight, amount] of cases) {

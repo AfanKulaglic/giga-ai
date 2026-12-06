@@ -1,4 +1,5 @@
 import type { CalculatorConfig, WeightTier } from './types';
+import { TIER_HEADSTART_KG } from './weightDelivery';
 
 /**
  * ZVANIČNA tabela dostave GIGA.ba (R32). Ovo je JEDINI izvor istine:
@@ -49,12 +50,17 @@ export function withGigaWeightTiers(calculator: CalculatorConfig): CalculatorCon
   return { ...calculator, weightTiers: gigaWeightTiers() };
 }
 
-/** Prva tarifa u koju težina ulazi; preko 100 kg važi najveća tarifa. */
+/**
+ * Prva tarifa u koju težina ulazi. Prelaz je 2 kg prije granice (R44): tarifa
+ * „do 10 kg" važi do 7,99 kg, a od 8 kg se plaća sljedeća. Preko 100 kg važi
+ * najveća tarifa.
+ */
 export function tierForWeight(weightKg: number, tiers: readonly WeightTier[] = GIGA_WEIGHT_TIERS): WeightTier {
   const active = tiers
     .filter((tier) => tier.enabled)
     .slice()
     .sort((a, b) => a.upToKg - b.upToKg);
   const usable = active.length ? active : [...GIGA_WEIGHT_TIERS];
-  return usable.find((tier) => weightKg <= tier.upToKg) ?? usable[usable.length - 1]!;
+  const hit = usable.find((tier) => weightKg < tier.upToKg - TIER_HEADSTART_KG);
+  return hit ?? usable[usable.length - 1]!;
 }

@@ -191,11 +191,16 @@ describe('delivery by weight', () => {
     }),
   });
 
-  it('charges 10 KM up to 10 kg', () => {
+  it('od 8 kg važi sljedeća tarifa (prelaz 2 kg prije granice)', () => {
     const result = calculateOrder(base(8));
     expect(result.totalWeightKg).toBe(8);
-    expect(result.delivery.amount).toBe(10);
+    expect(result.delivery.amount).toBe(15);
     expect(result.delivery.status).toBe('applied');
+  });
+
+  it('7,9 kg ostaje u prvoj tarifi', () => {
+    const result = calculateOrder(base(7.9));
+    expect(result.delivery.amount).toBe(10);
   });
 
   it('charges 15 KM up to 20 kg', () => {
@@ -226,7 +231,7 @@ describe('delivery by weight', () => {
   it('above the heaviest tier charges the heaviest tier and warns the agent', () => {
     const result = calculateOrder(base(45));
     expect(result.delivery.status).toBe('applied');
-    // Najveća tarifa u ovom testu ide do 20 kg i iznosi 20 KM.
+    // Najveća tarifa u ovom testu ide do 30 kg i iznosi 20 KM.
     expect(result.delivery.amount).toBe(20);
     expect(result.issues.some((i) => i.code === 'WEIGHT_OVER_LIMIT')).toBe(true);
   });

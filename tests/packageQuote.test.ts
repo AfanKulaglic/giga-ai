@@ -63,10 +63,10 @@ describe('obračun paketa (R30)', () => {
     expect(quote).not.toBeNull();
     expect(quote!.subtotal).toBe(330);
     expect(quote!.totalWeightKg).toBe(18);
-    // 18 kg → tarifa do 20 kg = 10 KM, ne 5 + 10.
-    expect(quote!.deliveryAmount).toBe(10);
-    expect(quote!.total).toBe(340);
-    expect(norm(packageTotalsText(quote!))).toContain('UKUPNO ZA PLAĆANJE: 340,00 KM');
+    // 18 kg → prag tarife „do 20 kg" je 18 kg, pa se plaća sljedeća (20 KM).
+    expect(quote!.deliveryAmount).toBe(20);
+    expect(quote!.total).toBe(350);
+    expect(norm(packageTotalsText(quote!))).toContain('UKUPNO ZA PLAĆANJE: 350,00 KM');
   });
 
   it('popust na količinu važi za isti proizvod, dostava ostaje jedna', () => {
@@ -141,8 +141,8 @@ describe('guard za paket (R30)', () => {
     const body = 'AURA KOMODA je 130,00 KM, a PULSAR KOMODA 200,00 KM.';
     const issues = checkCustomerReply(body, { products: [], customerMessage: '', packageQuote: quote });
     const fixed = applyDeterministicFixes(body, { products: [], customerMessage: '', packageQuote: quote }, issues);
-    expect(norm(fixed)).toContain('UKUPNO ZA PLAĆANJE: 340,00 KM');
-    expect(norm(fixed)).toContain('Dostava za cijeli paket: 10,00 KM');
+    expect(norm(fixed)).toContain('UKUPNO ZA PLAĆANJE: 350,00 KM');
+    expect(norm(fixed)).toContain('Dostava za cijeli paket: 20,00 KM');
     expect(hasPackageTotal(fixed)).toBe(true);
   });
 
@@ -155,14 +155,14 @@ describe('guard za paket (R30)', () => {
       customerMessage: 'zelim obje',
       packageQuote: quote,
     });
-    expect(norm(safe)).toContain('UKUPNO ZA PLAĆANJE: 340,00 KM');
+    expect(norm(safe)).toContain('UKUPNO ZA PLAĆANJE: 350,00 KM');
     expect((safe.match(/Dostava/gi) ?? []).length).toBeLessThanOrEqual(2);
   });
 
   it('prompt blok eksplicitno zabranjuje dostavu po proizvodu', () => {
     const block = packagePromptBlock(quote!);
     expect(norm(block)).toContain('JEDAN PAKET');
-    expect(norm(block)).toContain('UKUPNO ZA PLAĆANJE: 340,00 KM');
+    expect(norm(block)).toContain('UKUPNO ZA PLAĆANJE: 350,00 KM');
     expect(block).toMatch(/Nikad ne piši dostavu pojedinačno/);
   });
 });

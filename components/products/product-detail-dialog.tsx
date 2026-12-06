@@ -5,6 +5,7 @@ import { Boxes, Check, ExternalLink, ImageOff, PackageX, Pencil, Plus, Trash2, T
 import { NewShipmentDialog } from '@/components/shipments/new-shipment-dialog';
 import { apiFetch } from '@/lib/client/api';
 import { quoteForQuantity } from '@/lib/domain/quantityQuote';
+import { tierForWeightKg } from '@/lib/domain/weightDelivery';
 import type { AdditionalProductField, Product, ProductAdditionalData } from '@/lib/domain/types';
 import { Badge, Button, Field, Input, Spinner } from '@/components/ui/primitives';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -534,9 +535,8 @@ export function ProductDetailDialog({
     const own = num(weightKg);
     const billable = own ?? num(fallbackKg);
     if (billable === null) return null;
-    const active = tiers.filter((tier) => tier.enabled).slice().sort((a, b) => a.upToKg - b.upToKg);
-    if (!active.length) return null;
-    const tier = active.find((entry) => billable <= entry.upToKg) ?? active[active.length - 1]!;
+    const tier = tierForWeightKg(billable, tiers);
+    if (!tier) return null;
     return {
       billableWeightKg: Math.round(billable * 100) / 100,
       upToKg: tier.upToKg,

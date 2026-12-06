@@ -291,3 +291,10 @@ Napomene za uređivanje:
 - Provjera da ulica pripada gradu ide preko OpenStreetMap servisa (bez AI), sa kešom 6 sati i najviše jednim zahtjevom u sekundi.
 - Ako je ime napisano dva puta, uzima se **jednom**; ime se nikad ne upisuje kao ulica.
 - Ako je naveden samo poštanski broj, grad se uzima iz zvanične tabele pošta; ako je naveden grad, poštanski broj se traži u tabeli.
+
+**R44 — Dostava: prelaz je 2 kg prije granice (07.12.2026)**
+- Tarifa „do 10 kg = 10 KM" važi do **7,99 kg**; od **8 kg** plaća se sljedeća tarifa (12 KM).
+- Prelaz se pomjera 2 kg prije svake granice: **8, 18, 28, 38, 48, 58, 68, 78, 88, 98 kg**.
+- Zvanični iznosi ostaju isti: 10, 12, 15, 25, 30, 40, 42, 45, 55, 60 KM.
+- Preko 100 kg važi najveća tarifa (60 KM), uz napomenu agentu.
+- Logika je u **jednoj funkciji** `tierForWeightKg()` (`lib/domain/weightDelivery.ts`) i koriste je kalkulator, brzi obračun u modalu, lista proizvoda i AI odgovor.
