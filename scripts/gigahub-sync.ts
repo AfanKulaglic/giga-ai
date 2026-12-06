@@ -110,8 +110,8 @@ async function readArticle(page: import('puppeteer-core').Page, sku: string): Pr
     const opis = document.querySelector('#nav-home') || document.querySelector('.tab-pane.show.active');
     const spec = document.querySelector('#nav-profile');
     return {
-      opis: clean(opis ? opis.innerText : ''),
-      spec: clean(spec ? spec.innerText : ''),
+      opis: clean(opis ? opis.textContent : ''),
+      spec: clean(spec ? spec.textContent : ''),
     };
   })()`;
   const tabs = (await page.evaluate(tabsScript)) as { opis: string; spec: string };
@@ -237,6 +237,7 @@ async function main() {
   const only = onlyArg >= 0 ? args[onlyArg + 1] : null;
   const dry = args.includes('--dry');
   const all = args.includes('--all');
+  const missingDesc = args.includes('--missing-desc');
 
   const env = loadEnv();
   const credentialPath = (env.FIREBASE_SERVICE_ACCOUNT_PATH ?? '').replace(/^~/, homedir());
@@ -253,7 +254,12 @@ async function main() {
   const progress = loadProgress();
   let targets = products.filter((product) => product.sku);
   if (only) targets = products.filter((product) => product.sku === only);
-  else if (!all) targets = targets.filter((product) => !progress[product.id]);
+  else if (missingDesc) {
+    // Samo artikli kojima jos nema opisa iz skladista.
+    const snapshot = await db.ref('giga_additional').get();
+    const additional = (snapshot.val() ?? {}) as Record<string, { gigahub?: { description?: string | null } }>;
+    targets = targets.filter((product) => !additional[product.id]?.gigahub?.description);
+  } else if (!all) targets = targets.filter((product) => !progress[product.id]);
   targets = targets.slice(0, limit);
   console.log(`Za obradu: ${targets.length}${dry ? ' (probni rezim, bez upisa)' : ''}`);
 
