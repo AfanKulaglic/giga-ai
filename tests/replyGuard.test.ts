@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildSafeReply, applyDeterministicFixes, checkCustomerReply } from '@/lib/ai/replyGuard';
 import type { Product } from '@/lib/domain/types';
+import { formatMoney } from '@/lib/domain/money';
 
 const product = (over: Partial<Product> = {}): Product =>
   ({
@@ -487,5 +488,63 @@ describe('R29 — ime i prezime', () => {
     const fixed = applyDeterministicFixes(body, { products: [{ product: product(), additional: null }], customerMessage: '' }, []);
     expect(fixed).toContain('ime i prezime');
     expect(fixed).not.toContain('prezime i prezime');
+  });
+});
+
+describe('R21 — sve dimenzije uvijek u odgovoru', () => {
+  const twoSizes = {
+    products: [{ product: product(), additional: null }],
+    customerMessage: 'koje sve dimenzije imate za PULSAR ormaric',
+    dimensionOptions: [
+      {
+        productId: 'p1',
+        options: [
+          { sizeKey: '77x40', label: '77 × 40 cm', available: true, price: 49, currency: 'BAM', delivery: { amount: 10, currency: 'BAM' }, colors: 'bež' },
+          { sizeKey: '102x40', label: '102 × 40 cm', available: true, price: 59, currency: 'BAM', delivery: { amount: 12, currency: 'BAM' }, colors: 'bež, bijeli' },
+          { sizeKey: '153x40', label: '153 × 40 cm', available: false, price: 79, currency: 'BAM', delivery: { amount: 25, currency: 'BAM' } },
+        ],
+      },
+    ],
+  };
+
+  it('sigurna poruka navodi baš svaku dostupnu dimenziju sa cijenom i dostavom', () => {
+    const safe = buildSafeReply(twoSizes);
+    expect(safe).toContain('77 × 40 cm');
+    expect(safe).toContain(formatMoney(49, 'BAM'));
+    expect(safe).toContain(formatMoney(10, 'BAM'));
+    expect(safe).toContain('102 × 40 cm');
+    expect(safe).toContain(formatMoney(59, 'BAM'));
+    expect(safe).toContain('Koju dimenziju želite?');
+    expect(safe).not.toContain('153 × 40 cm');
+  });
+
+  it('dimenzije se navode i kada postoji paket (više proizvoda)', () => {
+    const quote = {
+      lines: [
+        { productId: 'p1', name: 'PULSAR 102 X 40 BEŽ', sku: '1', unitPrice: 59, quantity: 1, weightKg: 9.5, lineTotal: 59 },
+        { productId: 'p2', name: 'PULSAR 102 X 40 BIJELI', sku: '2', unitPrice: 59, quantity: 1, weightKg: 9.5, lineTotal: 59 },
+      ],
+      subtotal: 118,
+      discountPercent: 0,
+      discountAmount: 0,
+      subtotalAfterDiscount: 118,
+      deliveryAmount: 15,
+      total: 133,
+      currency: 'BAM',
+      totalWeightKg: 19,
+    };
+    const safe = buildSafeReply({ ...twoSizes, packageQuote: quote as never });
+    expect(safe).toContain('77 × 40 cm');
+    expect(safe).toContain('102 × 40 cm');
+    expect(safe).toContain(formatMoney(133, 'BAM'));
+  });
+
+  it('model koji preskoči dimenziju dobija kompletan spisak iz koda', () => {
+    const body = 'Poštovani,\n\nPULSAR 102 X 40 cm košta 59,00 KM, dostava 12,00 KM.';
+    const issues = checkCustomerReply(body, twoSizes);
+    const fixed = applyDeterministicFixes(body, twoSizes, issues);
+    expect(fixed).toContain('77 × 40 cm');
+    expect(fixed).toContain('102 × 40 cm');
+    expect(fixed).toContain(formatMoney(10, 'BAM'));
   });
 });

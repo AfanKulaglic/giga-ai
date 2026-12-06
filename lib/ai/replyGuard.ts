@@ -35,6 +35,8 @@ export interface ReplyGuardContext {
       price: number | null;
       currency: string;
       delivery?: { amount: number; currency: string } | null;
+      /** Boje koje su na stanju za tu dimenziju, vec spojene za poruku. */
+      colors?: string;
     }[];
   }[];
   customerMessage: string;
@@ -571,6 +573,41 @@ const WEIGHT_SENTENCE =
  * Fixes that need no model call: the approved sentences are appended to an
  * otherwise good reply instead of throwing the whole text away.
  */
+/** Prva grupa dimenzija koja stvarno ima bar dvije dostupne dimenzije. */
+function dimensionGroupWithOptions(ctx: ReplyGuardContext) {
+  return (ctx.dimensionOptions ?? []).find(
+    (group) => group.options.filter((option) => option.available).length >= 2,
+  );
+}
+
+/**
+ * Sve dostupne dimenzije jednog modela, sa cijenom i dostavom za svaku.
+ * Gradi se u kodu, pa model ne moze nista da preskoci (R21).
+ */
+export function dimensionListText(ctx: ReplyGuardContext): string {
+  const group = dimensionGroupWithOptions(ctx);
+  if (!group) return '';
+  const rows = group.options
+    .filter((option) => option.available)
+    .map(
+      (option) =>
+        `- ${option.label} — ${option.price !== null ? formatMoney(option.price, option.currency) : 'cijena nije poznata'}${
+          option.colors ? ` (${option.colors})` : ''
+        }, ${
+          option.delivery
+            ? `dostava ${formatMoney(option.delivery.amount, option.delivery.currency)}`
+            : 'dostava: ________ KM'
+        }`,
+    );
+  const colors = (ctx.colorOptions ?? []).map((color) => color.label).filter(Boolean);
+  return [
+    'Imamo ovaj model u više dimenzija:',
+    ...rows,
+    ...(colors.length ? [`Dostupne boje: ${colors.join(', ')}.`] : []),
+    'Koju dimenziju želite?',
+  ].join('\n');
+}
+
 export function applyDeterministicFixes(
   body: string,
   ctx: ReplyGuardContext,
@@ -728,40 +765,21 @@ ${line}`;
 
 Dostupne boje: ${colors.join(', ')}.`;
   }
-  if (codes.has('dimension_offer_incomplete')) {
-    const group = (ctx.dimensionOptions ?? []).find(
-      (entry) => entry.options.filter((option) => option.available).length >= 2,
-    );
-    if (group) {
-      const rows = group.options
-        .filter((option) => option.available)
-        .map(
-          (option) =>
-            `- ${option.label}: ${option.price !== null ? formatMoney(option.price, option.currency) : 'cijena nije poznata'}, ${
-              option.delivery
-                ? `dostava ${formatMoney(option.delivery.amount, option.delivery.currency)}`
-                : 'dostava: ________ KM'
-            }`,
-        );
-      text = `${text}\n\n${rows.join('\n')}`;
-    }
-  }
-  if (codes.has('dimension_choice_missing')) {
-    const group = (ctx.dimensionOptions ?? []).find((entry) => entry.options.some((option) => option.available));
-    if (group) {
-      const available = group.options.filter((option) => option.available);
-      const sizes = available
-        .map((option) => `${option.label}${option.price !== null ? ` (${formatMoney(option.price, option.currency)})` : ''}`)
-        .join(', ');
+  // R21 — kompletan spisak dimenzija sa cijenama i dostavom. Model cesto
+  // navede samo prvu dimenziju, pa se spisak dodaje iz podataka kataloga.
+  if (codes.has('dimension_offer_incomplete') || codes.has('dimension_choice_missing')) {
+    const block = dimensionListText(ctx);
+    const group = dimensionGroupWithOptions(ctx);
+    if (block && group) {
       const compact = text.replace(/[\s.]/g, '').replace(/[x×]/g, 'x').toLowerCase();
-      const allListed = available.every((option) => compact.includes(option.sizeKey));
-      // Never repeat a question the reply already asks: only add what is missing.
-      if (!allListed) text = `${text}
+      const allListed = group.options
+        .filter((option) => option.available)
+        .every((option) => compact.includes(option.sizeKey));
+      text = allListed ? `${text}
 
-Da li ste mislili na dimenziju ${sizes}?`;
-      if (!ASKS_SIZE.test(text)) text = `${text}
+Koju dimenziju želite?` : `${text}
 
-Koju dimenziju želite?`;
+${block}`;
     }
   }
   return text;
@@ -818,7 +836,11 @@ export function buildSafeReply(ctx: ReplyGuardContext): string {
           '',
         ]
       : null;
-  const sizeBlock = ctx.packageQuote ? [] : offerBlock ?? (sizes
+  // Dimenzije su konkretniji odgovor od opšte liste ponude, pa imaju prednost.
+  const dimensionList = dimensionListText(ctx);
+  const sizeBlock = dimensionList
+    ? [dimensionList, '']
+    : offerBlock ?? (sizes
     ? [
         'Imamo ovaj model u više dimenzija:',
         ...sizes.options

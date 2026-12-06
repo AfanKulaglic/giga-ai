@@ -8,7 +8,7 @@ import { formatMoney } from '@/lib/domain/money';
 import type { Store } from '@/lib/store/types';
 import { sanitizeReplyText } from '@/lib/domain/text';
 import { findTypos } from '@/lib/domain/productSearch';
-import { availableColors, extractSize, familyBlock, familySizes, isAvailable, modelKey } from '@/lib/domain/productVariants';
+import { availableColors, extractColor, extractSize, familyBlock, familySizes, isAvailable, modelKey } from '@/lib/domain/productVariants';
 import { asksForSuggestion, complementaryGroup, groupSearchTerm, matchesGroup } from '@/lib/domain/complementary';
 import { calculateOrder } from '@/lib/domain/calculator';
 import { findPostalCodesInText, postalCodesPromptBlock } from '@/lib/domain/postalCodes';
@@ -417,7 +417,36 @@ export async function generateCustomerReply(args: {
     if (!contextRefs.some((ref) => ref.productId === entry.product.id)) continue;
     addPackageItem(entry);
   }
-  const packageQuote: PackageQuote | null = buildPackageQuote(packageItems, settings.calculator);
+  // Isti model i ista dimenzija, a razlicite boje: to je izbor boje, ne paket.
+  // Kupac koji trazi „2 komada” ne kupuje obje boje.
+  const colorInMessage = extractColor(lastCustomerMessage?.content ?? '');
+  const uniqueItems = (() => {
+    const groups = new Map<string, typeof packageItems>();
+    for (const item of packageItems) {
+      const key = `${modelKey(item.name)}|${extractSize(item.name)?.sizeKey ?? '-'}`;
+      groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    const out: typeof packageItems = [];
+    for (const group of groups.values()) {
+      if (group.length === 1) {
+        out.push(group[0]!);
+        continue;
+      }
+      const chosen = colorInMessage ? group.filter((item) => extractColor(item.name) === colorInMessage) : [];
+      out.push(...(chosen.length ? chosen : [group[0]!]));
+    }
+    return out;
+  })();
+  // R30 vazi kada kupac stvarno trazi vise stvari. Dvije boje istog modela su
+  // izbor, a ne paket — inace odgovor na „koje dimenzije imate” zavrsi sa
+  // ukupnim iznosom za dvije komode koje kupac nije narucio.
+  const sameModelColors =
+    uniqueItems.length > 1 && new Set(uniqueItems.map((item) => modelKey(item.name))).size === 1;
+  const mentionsQuantity = /\b\d+\s*(kom|komad|komada|kom\.)|\boba\b|\bobje\b|\bdvije\b|\bdva\b/i.test(
+    lastCustomerMessage?.content ?? '',
+  );
+  const packageQuote: PackageQuote | null =
+    sameModelColors && !mentionsQuantity ? null : buildPackageQuote(uniqueItems, settings.calculator);
 
   const deliveryFor = (
     product: Product,
@@ -488,9 +517,12 @@ export async function generateCustomerReply(args: {
         currency: best.currency,
         weightKg,
         delivery: deliveryFor({ ...product, id: best.productId }, best.price, weightKg, best.currency),
-        colors: size.variants
-          .map((variant) => `${variant.color || 'bez oznake boje'}${variant.available ? '' : ' (nije na stanju)'}`)
-          .join(', '),
+        // Samo boje koje se stvarno mogu kupiti — bez dupliranja (R26).
+        colors: [
+          ...new Set(
+            size.variants.filter((variant) => variant.available).map((variant) => variant.color || 'bez oznake boje'),
+          ),
+        ].join(', '),
       });
     }
     for (const color of availableColors(sizes)) colorOptions.push({ label: color });
