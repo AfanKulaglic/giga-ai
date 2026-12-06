@@ -287,7 +287,14 @@ export async function generateCustomerReply(args: {
   const scoredProducts = knownProducts
     .map((entry, index) => ({ entry, index, score: relevance(entry.product.name) }))
     .sort((a, b) => b.score - a.score || a.index - b.index);
-  const rankedProducts = scoredProducts.map((item) => item.entry);
+  // Rijeci kao „ormaric”, „komoda”, „polica” ima na hiljade proizvoda, pa same
+  // po sebi dovuku tuđe artikle (MEDISPA pitanje -> KODU i PULSAR ormari). Zato
+  // prolaze samo proizvodi koji dijele najveci broj rijeci sa pitanjem; ako
+  // nijedan ne dijeli bar dvije, filter se ne primjenjuje.
+  const bestScore = scoredProducts[0]?.score ?? 0;
+  const filteredScores =
+    bestScore >= 2 ? scoredProducts.filter((item) => item.score === bestScore) : scoredProducts;
+  const rankedProducts = filteredScores.map((item) => item.entry);
   const confirmedProducts = rankedProducts.slice(0, 5);
 
   // Dodatna prodaja: „predloži neki sto uz ovu stolicu" — predlog dolazi iz
@@ -318,8 +325,10 @@ export async function generateCustomerReply(args: {
   // Potpuna ponuda dolazi iz šire pretrage: sve što je na stanju, do 15 stavki.
   // U ponudu ulazi samo ono što je stvarno traženo (kupac pita za grebalice =>
   // grebalice, ne grijalica koja se slučajno našla u pretrazi).
+  // Ponuda ide iz ISTIH filtriranih proizvoda — inace bi u odgovor usli
+  // artikli koji dijele samo opstu rijec („ormaric”) sa pitanjem.
   const relevantOffer = asksForOffer
-    ? scoredProducts.filter((item) => item.score > 0).map((item) => item.entry.product)
+    ? filteredScores.filter((item) => item.score > 0).map((item) => item.entry.product)
     : [];
   const offerProducts = asksForOffer
     ? offerCandidates(relevantOffer.length ? relevantOffer : rankedProducts.map((entry) => entry.product), 15)

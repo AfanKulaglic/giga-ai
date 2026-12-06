@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from './workspace-context';
 import { ProductSearchDialog } from './product-search';
+import { ProductDetailDialog } from '@/components/products/product-detail-dialog';
+import { deliveryForWeight } from '@/lib/domain/weightDelivery';
 import { Badge, Button, Card, EmptyState, Input } from '@/components/ui/primitives';
 import { formatMoney } from '@/lib/domain/money';
 import { cn, relativeTime } from '@/lib/utils';
@@ -27,6 +29,7 @@ function Section({
   children,
   defaultOpen = true,
   action,
+  grow = 1,
   scrollable: _scrollable = false,
 }: {
   title: string;
@@ -34,13 +37,18 @@ function Section({
   children: React.ReactNode;
   defaultOpen?: boolean;
   action?: React.ReactNode;
-  /** Kept for compatibility: every card now scrolls its own body. */
+  /** Koliko udjela visine kolone kartica zauzima (2 = duplo od obicne). */
+  grow?: number;
+  /** Kept for compatibility: every card scrolls its own body. */
   scrollable?: boolean;
 }) {
   const [open, setOpen] = React.useState(defaultOpen);
   return (
-    // Cards share the column height equally; the body scrolls when it overflows.
-    <Card className={cn('overflow-hidden', open ? 'flex min-h-[96px] flex-1 flex-col' : 'flex-none')}>
+    // Kartice dijele visinu kolone; tijelo skroluje kada sadrzaj preraste.
+    <Card
+      className={cn('overflow-hidden', open ? 'flex min-h-[96px] flex-col' : 'flex-none')}
+      style={open ? { flexGrow: grow, flexBasis: 0 } : undefined}
+    >
       <div className="flex items-center justify-between gap-2 px-3 py-2.5">
         <button onClick={() => setOpen((v) => !v)} className="flex min-w-0 items-center gap-1.5 text-left">
           <span className="text-muted-foreground">{icon}</span>
@@ -73,6 +81,8 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
   } = useWorkspace();
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [busyProduct, setBusyProduct] = React.useState<string | null>(null);
+  // Klik na proizvod otvara isti modal kao na stranici Proizvodi.
+  const [detailId, setDetailId] = React.useState<string | null>(null);
 
   if (!detail) {
     return (
@@ -114,45 +124,10 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden pr-0.5">
-      <Section title="Kupac" icon={<UserRound className="h-3.5 w-3.5" />} action={intentBadge}>
-        <div className="space-y-1 text-[12px]">
-          {context.customer.name || context.customer.phone || context.customer.city ? (
-            <>
-              {context.customer.name ? <p className="font-medium">{context.customer.name}</p> : null}
-              <p className="text-muted-foreground">
-                {[context.customer.phone, context.customer.email, [context.customer.city, context.customer.address].filter(Boolean).join(', ')]
-                  .filter(Boolean)
-                  .join(' · ') || 'Kontakt nije poznat'}
-              </p>
-            </>
-          ) : (
-            <p className="text-muted-foreground">Podaci kupca još nisu zabilježeni. AI ih može izvući iz razgovora.</p>
-          )}
-          {missingCustomerFields.length || context.missingInfo.length ? (
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {missingCustomerFields.map((label) => (
-                <Badge key={label} tone="amber">
-                  nedostaje: {label}
-                </Badge>
-              ))}
-              {context.missingInfo.slice(0, 6).map((m, i) => (
-                <Badge key={`other-${i}`} tone="amber">
-                  nedostaje: {m}
-                </Badge>
-              ))}
-            </div>
-          ) : null}
-          {context.outstandingQuestions.filter((q) => !q.resolved).length ? (
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
-              Otvoreno: {context.outstandingQuestions.filter((q) => !q.resolved).map((q) => q.question).join(' · ')}
-            </p>
-          ) : null}
-        </div>
-      </Section>
-
       <Section
         title={`Proizvodi u sesiji (${products.length})`}
         icon={<Package className="h-3.5 w-3.5" />}
+        grow={2}
         action={
           <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px]" onClick={() => setSearchOpen(true)}>
             <Plus className="h-3 w-3" /> Dodaj
@@ -172,28 +147,33 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
               const fresh = catalog[p.productId]?.product;
               const drifted = fresh && p.unitPrice !== null && fresh.price !== null && fresh.price !== p.unitPrice;
               return (
-                <li key={p.productId} className="rounded-xl border bg-background p-2.5">
+                <li
+                  key={p.productId}
+                  className="cursor-pointer rounded-xl border bg-background p-2.5 transition-colors hover:border-[hsl(var(--primary)/0.45)] hover:bg-muted/40"
+                  onClick={() => setDetailId(p.productId)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setDetailId(p.productId);
+                    }
+                  }}
+                  title="Otvori detalje proizvoda"
+                >
                   <div className="flex items-start gap-2">
                     {/* Slika proizvoda: agent odmah vidi o komadu je riječ. */}
                     <div className="relative grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border bg-muted">
                       <Package className="h-4 w-4 text-muted-foreground" aria-hidden />
                       {catalog[p.productId]?.product.images?.[0] ? (
-                        <a
-                          href={catalog[p.productId]!.product.images[0]!}
-                          target="_blank"
-                          rel="noreferrer"
-                          title="Otvori sliku proizvoda"
-                          className="absolute inset-0"
-                        >
-                          <img
-                            src={catalog[p.productId]!.product.images[0]!}
-                            alt={p.name}
-                            className="h-full w-full object-cover"
-                            onError={(event) => {
-                              event.currentTarget.parentElement?.remove();
-                            }}
-                          />
-                        </a>
+                        <img
+                          src={catalog[p.productId]!.product.images[0]!}
+                          alt={p.name}
+                          className="absolute inset-0 h-full w-full object-cover"
+                          onError={(event) => {
+                            event.currentTarget.remove();
+                          }}
+                        />
                       ) : null}
                     </div>
                     <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
@@ -222,6 +202,26 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                         {p.unitPrice !== null ? formatMoney(p.unitPrice, p.currency) : 'cijena nepoznata'} · provjereno{' '}
                         {relativeTime(fresh?.scrapedAt ?? p.priceCheckedAt)}
                       </p>
+                      {(() => {
+                        const entry = catalog[p.productId];
+                        const weightKg = entry?.additional?.weightKg ?? null;
+                        const dims = entry?.additional?.dimensionsCm;
+                        const parts = dims ? [dims.lengthCm, dims.widthCm, dims.heightCm] : [];
+                        const dimsText = parts.some((value) => typeof value === 'number' && value > 0)
+                          ? `${parts.map((value) => (typeof value === 'number' && value > 0 ? value : '?')).join(' x ')} cm`
+                          : 'dimenzije nisu unesene';
+                        const delivery = settings ? deliveryForWeight(weightKg, settings.calculator) : null;
+                        const status = fresh?.availability?.status;
+                        return (
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-muted-foreground">
+                            <Badge tone={status === 'in_stock' ? 'green' : status ? 'red' : 'neutral'}>
+                              {status === 'in_stock' ? 'na stanju' : status ? 'nema na stanju' : 'stanje nepoznato'}
+                            </Badge>
+                            <span>{dimsText}</span>
+                            <span>dostava {delivery ? formatMoney(delivery.amount, delivery.currency) : '—'}</span>
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div className="flex shrink-0 items-center gap-0.5">
                       <Button
@@ -229,7 +229,8 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                         variant="ghost"
                         aria-label="Osvježi cijenu"
                         title="Provjeri trenutnu cijenu u katalogu"
-                        onClick={async () => {
+                        onClick={async (event) => {
+                          event.stopPropagation();
                           setBusyProduct(p.productId);
                           await refreshProduct(p.productId).catch(() => undefined);
                           setBusyProduct(null);
@@ -241,7 +242,10 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                         size="icon-sm"
                         variant="ghost"
                         aria-label="Ukloni proizvod"
-                        onClick={() => removeProduct(p.productId)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          removeProduct(p.productId);
+                        }}
                       >
                         <Trash2 className="h-3 w-3 text-muted-foreground" />
                       </Button>
@@ -256,7 +260,10 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                         size="sm"
                         variant="ghost"
                         className="ml-1 h-5 px-1 text-[10px]"
-                        onClick={() => refreshProduct(p.productId)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void refreshProduct(p.productId);
+                        }}
                       >
                         Preuzmi novu
                       </Button>
@@ -270,7 +277,10 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                         variant="secondary"
                         aria-label="Smanji količinu"
                         disabled={(p.quantity ?? 1) <= 1}
-                        onClick={() => updateQuantity(p.productId, Math.max(1, (p.quantity ?? 1) - 1))}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          updateQuantity(p.productId, Math.max(1, (p.quantity ?? 1) - 1));
+                        }}
                       >
                         <Minus className="h-3 w-3" />
                       </Button>
@@ -279,6 +289,7 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                         min={1}
                         value={p.quantity ?? ''}
                         placeholder="?"
+                        onClick={(event) => event.stopPropagation()}
                         onChange={(e) => {
                           const v = e.target.value === '' ? null : Number(e.target.value);
                           void updateQuantity(p.productId, v === null ? null : Math.max(1, Math.floor(v)));
@@ -289,7 +300,10 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                         size="icon-sm"
                         variant="secondary"
                         aria-label="Povećaj količinu"
-                        onClick={() => updateQuantity(p.productId, (p.quantity ?? 0) + 1)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          updateQuantity(p.productId, (p.quantity ?? 0) + 1);
+                        }}
                       >
                         <Plus className="h-3 w-3" />
                       </Button>
@@ -439,6 +453,16 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
         onSelect={async (product) => {
           await addProductToContext(product, 1);
         }}
+      />
+
+      {/* Isti modal kao na stranici Proizvodi: sve specifikacije, opis i kalkulator. */}
+      <ProductDetailDialog
+        productId={detailId}
+        onClose={() => setDetailId(null)}
+        onSaved={() => {
+          if (detailId) void refreshProduct(detailId);
+        }}
+        onOpenProduct={(id) => setDetailId(id)}
       />
     </div>
   );

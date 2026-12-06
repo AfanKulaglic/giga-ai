@@ -457,7 +457,10 @@ export function checkCustomerReply(body: string, ctx: ReplyGuardContext): ReplyG
 
   // ---- R22: obavezni prodajni ciklus -------------------------------------
   const mentionsMoney = MONEY_IN_TEXT.test(text);
-  if (ctx.deliveryAmount && mentionsMoney && products.length) {
+  // Kada ponuda vec nosi dostavu uz svaki proizvod (razlicite dimenzije/boje),
+  // jedan dodatni iznos na kraju samo zbunjuje kupca.
+  const perItemDelivery = /dostav[a-zčćžšđ]*[^\n]{0,20}\d/i.test(text);
+  if (ctx.deliveryAmount && mentionsMoney && products.length && !perItemDelivery) {
     const delivery = ctx.deliveryAmount;
     if (!moneyNumbers(text).some((value) => Math.abs(value - delivery.amount) < 0.01)) {
       issues.push({
