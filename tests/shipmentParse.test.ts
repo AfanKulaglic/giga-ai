@@ -80,6 +80,13 @@ describe('grad se ne smije izmisliti iz ulice', () => {
     expect(fields.name).toBe('Alen Brkic');
     expect(fields.phone).toBe('069456789');
   });
+
+  it('telefon napisan sa 387 na početku', () => {
+    const { fields } = parseShipmentText('Alen Brkic Vuka Karadžića 1 Janja 38769456789');
+    expect(fields.phone).toBe('069456789');
+    expect(fields.city).toBe('Janja');
+    expect(fields.street).toBe('Vuka Karadžića 1');
+  });
 });
 
 describe('varijante za provjeru ulice', () => {
