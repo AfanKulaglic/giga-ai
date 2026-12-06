@@ -22,6 +22,12 @@ export interface ShipmentParseResult {
   missing: (keyof ShipmentFields)[];
   /** Grad prepoznat iz teksta, sa kodom iz tabele pošta. */
   postalCandidates: { code: string; place: string }[];
+  /**
+   * Moguće podjele na ime i ulicu, od najvjerovatnije. Provjerom ulice u gradu
+   * (OSM) bira se varijanta koja stvarno postoji — tako se ne pomiješa ime kupca
+   * sa ulicom.
+   */
+  variants: { name: string; street: string }[];
 }
 
 const STREET_HINTS =
@@ -84,7 +90,9 @@ export function parseShipmentText(raw: string): ShipmentParseResult {
 
   const text = cleaned;
   const fields: ShipmentFields = { name: '', phone: '', street: '', city: '', postalCode: '', delivery: '' };
-  if (!text) return { fields, missing: ['name', 'phone', 'street', 'city', 'postalCode'], postalCandidates: [] };
+  if (!text) {
+    return { fields, missing: ['name', 'phone', 'street', 'city', 'postalCode'], postalCandidates: [], variants: [] };
+  }
 
   // 1) Telefon: probaj sve nizove cifara i uzmi onaj koji je stvarno broj.
   const phone = findPhoneInText(text);
@@ -180,6 +188,38 @@ export function parseShipmentText(raw: string): ShipmentParseResult {
     if (hintIndex >= 0) fields.street = tokens.slice(hintIndex + 1, hintIndex + 3).join(' ');
   }
 
+  // Varijante za provjeru: ulica može uzeti 1, 2 ili 3 zadnje riječi prije broja
+  // (ili prije grada kad broja nema). Provjerom preko OSM-a bira se ona koja
+  // stvarno postoji u tom gradu.
+  const variants: { name: string; street: string }[] = [{ name: fields.name, street: fields.street }];
+  const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+  const boundary = numberIndex >= 0 ? numberIndex : tokens.length;
+  const usable: number[] = [];
+  for (let index = 0; index < boundary; index += 1) {
+    if (skip.has(index) || nameSet.has(index)) continue;
+    const token = tokens[index]!;
+    if (cityWords.has(flat(token)) || NAME_STOP.has(flat(token))) continue;
+    if (!isNameCandidate(token)) continue;
+    usable.push(index);
+  }
+  const numberPart = numberIndex >= 0 ? tokens[numberIndex]! : null;
+  for (let width = Math.min(3, usable.length); width >= 1; width -= 1) {
+    const picked = usable.slice(usable.length - width);
+    const street = [...picked.map((index) => cap(tokens[index]!)), numberPart ?? '']
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    if (!street || variants.some((variant) => variant.street.toLowerCase() === street.toLowerCase())) continue;
+    const firstUsable = usable.slice(0, Math.max(0, usable.length - width));
+    const nameWords = tokens
+      .slice(0, picked[0] ?? boundary)
+      .filter((token) => isNameCandidate(token))
+      .slice(0, 2)
+      .map(cap);
+    variants.push({ name: nameWords.join(' ') || fields.name, street });
+    void firstUsable;
+  }
+
   const missing: (keyof ShipmentFields)[] = [];
   if (!fields.name) missing.push('name');
   if (!fields.phone) missing.push('phone');
@@ -187,7 +227,7 @@ export function parseShipmentText(raw: string): ShipmentParseResult {
   if (!fields.city) missing.push('city');
   if (!fields.postalCode) missing.push('postalCode');
 
-  return { fields, missing, postalCandidates };
+  return { fields, missing, postalCandidates, variants };
 }
 
 /** Dopuna iz AI odgovora: popunjava samo ono što parser nije našao. */

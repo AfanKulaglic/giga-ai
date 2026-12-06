@@ -71,6 +71,19 @@ describe('parser za novu pošiljku', () => {
   });
 });
 
+describe('varijante za provjeru ulice', () => {
+  it('nudi više podjela ime/ulica za provjeru', () => {
+    const { variants } = parseShipmentText('Afan Kulaglic Mustafa Mujezinovic Brace Krso 15 Vogosca 062574122');
+    const streets = variants.map((variant) => variant.street.toLowerCase());
+    expect(streets.some((street) => street.includes('brace krso 15'))).toBe(true);
+  });
+
+  it('nudi ulicu i kad nema kućnog broja', () => {
+    const { variants } = parseShipmentText('Afan Kulaglic Brace Krso Vogosca 062574122');
+    expect(variants.some((variant) => variant.street.toLowerCase() === 'brace krso')).toBe(true);
+  });
+});
+
 describe('parser: duplo ime i poštanski broj', () => {
   it('isto ime napisano dva puta uzima se jednom', () => {
     const { fields } = parseShipmentText('Afan Kulaglic Afan Kulaglic Brace Krso 15 Vogosca 062574122');

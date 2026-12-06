@@ -57,10 +57,42 @@ export async function POST(req: Request) {
     );
 
     // Provjera da ulica pripada tom gradu — OSM, bez AI i bez tokena.
-    const streetCheck =
-      fields.street && fields.city ? await verifyStreetInCity(fields.street, fields.city) : 'unknown';
+    // Ako prva podjela ne prođe, probaju se varijante (ime ↔ ulica) i uzima
+    // ona ulica koja stvarno postoji u tom gradu.
+    let streetCheck: 'yes' | 'no' | 'unknown' = 'unknown';
+    let variantUsed: { name: string; street: string } | null = null;
+    if (fields.city) {
+      const candidates = (parsed.variants.length ? parsed.variants : [{ name: fields.name, street: fields.street }])
+        .filter((variant) => variant.street)
+        // Duže (potpunije) ulice prve: „Braće Kršo 15" prije „Kršo 15".
+        .sort((a, b) => b.street.split(/\s+/).length - a.street.split(/\s+/).length);
+      let attempts = 0;
+      for (const variant of candidates) {
+        if (attempts >= 3) break;
+        attempts += 1;
+        const check = await verifyStreetInCity(variant.street, fields.city);
+        if (check === 'yes') {
+          streetCheck = 'yes';
+          variantUsed = variant;
+          break;
+        }
+        if (check === 'unknown' && streetCheck === 'unknown') streetCheck = 'unknown';
+        else if (check === 'no' && streetCheck === 'unknown') streetCheck = 'no';
+      }
+      if (variantUsed && variantUsed.street !== fields.street) {
+        fields = { ...fields, street: variantUsed.street, name: variantUsed.name || fields.name };
+      }
+    }
 
-    return ok({ fields, missing, usedAI, streetCheck, postalCandidates: parsed.postalCandidates });
+    return ok({
+      fields,
+      missing: (['name', 'phone', 'street', 'city', 'postalCode'] as (keyof ShipmentFields)[]).filter(
+        (key) => !fields[key],
+      ),
+      usedAI,
+      streetCheck,
+      postalCandidates: parsed.postalCandidates,
+    });
   } catch (err) {
     return jsonError(err);
   }

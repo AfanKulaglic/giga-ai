@@ -16,6 +16,13 @@ let lastCallAt = 0;
 
 const keyOf = (street: string, city: string) => `${street.toLowerCase()}|${city.toLowerCase()}`;
 
+/** Bez dijakritike i velikih slova — za poređenje naziva ulica. */
+const flat = (value: string) =>
+  String(value)
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+
 export async function verifyStreetInCity(street: string, city: string): Promise<StreetCheck> {
   const cleanStreet = String(street ?? '').trim();
   const cleanCity = String(city ?? '').trim();
@@ -38,8 +45,26 @@ export async function verifyStreetInCity(street: string, city: string): Promise<
       signal: AbortSignal.timeout(2500),
     });
     if (!res.ok) return 'unknown';
-    const rows = (await res.json()) as unknown[];
-    const result: StreetCheck = Array.isArray(rows) && rows.length ? 'yes' : 'no';
+    const rows = (await res.json()) as {
+      display_name?: string;
+      address?: Record<string, string>;
+    }[];
+    const first = Array.isArray(rows) ? rows[0] : undefined;
+    let result: StreetCheck = 'no';
+    if (first) {
+      // Nominatim zna vratiti približan rezultat — provjeravamo da odgovor
+      // stvarno sadrži riječi ulice i grada, inače je "nije potvrđeno".
+      const haystack = flat(
+        [first.display_name ?? '', Object.values(first.address ?? {}).join(' ')].join(' '),
+      );
+      const streetFlat = flat(cleanStreet.replace(/\d+.*$/, ' '));
+      const streetWords = streetFlat.split(/[^a-z0-9šđčćž]+/i).filter((word) => word.length >= 3);
+      const cityFlat = flat(cleanCity);
+      const cityWords = cityFlat.split(/[^a-z0-9šđčćž]+/i).filter((word) => word.length >= 3);
+      const streetOk = streetWords.length ? streetWords.every((word) => haystack.includes(word)) : false;
+      const cityOk = cityWords.length ? cityWords.some((word) => haystack.includes(word)) : false;
+      result = streetOk && cityOk ? 'yes' : 'no';
+    }
     cache.set(key, { at: Date.now(), result });
     if (cache.size > 500) cache.delete(cache.keys().next().value as string);
     return result;

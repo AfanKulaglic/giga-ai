@@ -189,6 +189,12 @@ export function NewShipmentDialog({
             })}
           </div>
 
+          {streetCheck === 'yes' ? (
+            <p className="rounded-lg border border-[hsl(var(--success))]/50 bg-[hsl(var(--success))]/[0.06] px-2 py-1.5 text-[10.5px] leading-relaxed">
+              Ulica je potvrđena u tom gradu — ime i adresa su ispravno razdvojeni.
+            </p>
+          ) : null}
+
           {streetCheck === 'no' ? (
             <p className="rounded-lg border border-[hsl(var(--warning))]/50 bg-[hsl(var(--warning))]/[0.08] px-2 py-1.5 text-[10.5px] leading-relaxed">
               Ulica nije potvrđena za taj grad. Provjeri da ime kupca nije upisano kao ulica.
