@@ -1,12 +1,13 @@
 'use client';
 
 import * as React from 'react';
-import { ArrowDownWideNarrow, Check, ChevronDown, Filter, ImageOff, Package, PackageX, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowDownWideNarrow, Check, ChevronDown, Filter, ImageOff, Package, PackageX, RefreshCw, Search, Truck, X } from 'lucide-react';
 import { apiFetch } from '@/lib/client/api';
 import type { Product } from '@/lib/domain/types';
 import { Badge, Button, EmptyState, Input, Spinner } from '@/components/ui/primitives';
 import { ProductDetailDialog } from '@/components/products/product-detail-dialog';
 import { SearchSelect } from '@/components/ui/search-select';
+import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/domain/money';
 
@@ -52,6 +53,7 @@ const stockOf = (product: Product) => {
 
 export default function ProductsPage() {
   const { toast } = useToast();
+  const router = useRouter();
   const [query, setQuery] = React.useState(() =>
     typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? ''),
   );
@@ -374,6 +376,25 @@ export default function ProductsPage() {
                           </Badge>
                         </span>
                       )}
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        title="Nova pošiljka"
+                        aria-label={`Nova pošiljka za ${product.name}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          router.push(`/posiljke?nova=1&proizvod=${encodeURIComponent(product.name)}`);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter' && event.key !== ' ') return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          router.push(`/posiljke?nova=1&proizvod=${encodeURIComponent(product.name)}`);
+                        }}
+                        className="absolute bottom-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-lg border border-amber-400 bg-amber-400 text-blue-900 opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
+                      >
+                        <Truck className="h-3.5 w-3.5" />
+                      </span>
                     </span>
 
                     <span className="flex min-h-0 flex-1 flex-col gap-0.5 p-2">

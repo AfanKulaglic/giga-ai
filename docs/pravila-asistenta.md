@@ -267,3 +267,15 @@ Napomene za uređivanje:
 - Agent u internoj napomeni vidi: **težinu svakog proizvoda, količinu, ukupnu težinu paketa i iznos dostave** koji je iz toga izračunat.
 - Dostava se računa na **ukupnu težinu svega što kupac naručuje**: npr. 5 kg + 20 kg = 25 kg → tarifa do 30 kg = 15 KM.
 - Popust na količinu: cijena po komadu umanjena za procenat, pa pomnožena količinom (40 KM, 2 kom, 5% → 38 × 2 = 76 KM). Isti rezultat kao procenat na vrijednost te stavke.
+
+**R40 — GigaHub je tuđi sistem: samo čitanje (06.12.2026)**
+- Iz GigaHuba se podaci **samo čitaju** (zalihe, težina, dimenzije, šifra, dolasci). Aplikacija **nikada** ne upisuje, ne mijenja i ne briše ništa u GigaHubu.
+- Nikakva automatizacija ne popunjava GigaHubove forme; podaci za „Novu pošiljku" se pripremaju u aplikaciji i kopiraju.
+- Ako bi neka izmjena tražila upis u GigaHub — ne radi se, nego se javi vlasniku.
+
+**R41 — Nova pošiljka: priprema podataka (06.12.2026)**
+- Stranica **Pošiljke** ima žutu pločicu **„Nova pošiljka"** (plava ikonica, natpis na hover). Pločica postoji i na svakom proizvodu u tabu Proizvodi.
+- U modal se zalijepi jedan red kupca (npr. `Afan Kulaglic Brace Krso 15 Vogosca 062574122`); alat popuni **Ime i prezime, Telefon, Adresu, Grad, Poštanski broj**, a **Dostavu** unosi agent.
+- **Telefon** se uvijek svodi na lokalni format bez razmaka i bez državnog poziva: `+387 62 574 122`, `00387…`, `387…`, `062/574-122` → `062574122`.
+- **Poštanski broj** dolazi isključivo iz zvanične tabele pošta; ako grada nema u tabeli, polje ostaje prazno i agent ga provjerava.
+- AI se koristi **samo kao dopuna** kad parser ne prepozna neko polje, sa kratkim odgovorom; ništa se ne izmišlja.

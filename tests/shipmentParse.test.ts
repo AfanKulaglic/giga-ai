@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { mergeShipmentAI, parseShipmentText } from '@/lib/domain/shipmentParse';
+
+describe('parser za novu pošiljku', () => {
+  it('iz jednog reda izvuče ime, ulicu, grad, telefon i poštanski broj', () => {
+    const { fields } = parseShipmentText('Afan Kulaglic Brace Krso 15 Vogosca 062574122');
+    expect(fields.name).toBe('Afan Kulaglic');
+    expect(fields.street).toContain('15');
+    expect(fields.street.toLowerCase()).toContain('brace');
+    expect(fields.city.toLowerCase()).toContain('vogo');
+    expect(fields.phone).toBe('062574122');
+    expect(fields.postalCode).toMatch(/^\d{5}$/);
+  });
+
+  it('telefon svodi na lokalni format bez 387 i bez razmaka', () => {
+    for (const raw of ['+387 62 574 122', '00387 62 574 122', '062/574-122', '38762574122']) {
+      const { fields } = parseShipmentText(`Afan Kulaglic Brace Krso 15 Vogosca ${raw}`);
+      expect(fields.phone, raw).toBe('062574122');
+    }
+  });
+
+  it('grad prepoznaje i kad je u padežu', () => {
+    const { fields } = parseShipmentText('Afan Kulaglic Brace Krso 15 u Vogošći 062574122');
+    expect(fields.city.toLowerCase()).toContain('vogo');
+  });
+
+  it('ulica sa brojem i slovom', () => {
+    const { fields } = parseShipmentText('Mujo Mujić Ferhadija 12a Sarajevo 061111222');
+    expect(fields.street).toMatch(/12a/i);
+    expect(fields.phone).toBe('061111222');
+  });
+
+  it('prijavljuje šta nije našao', () => {
+    const { missing } = parseShipmentText('neki tekst bez ičega');
+    expect(missing).toContain('phone');
+    expect(missing).toContain('name');
+  });
+
+  it('AI dopunjava samo polja koja fale', () => {
+    const base = parseShipmentText('Vogosca 062574122').fields;
+    const merged = mergeShipmentAI(base, { name: 'Afan Kulaglić', street: 'Braće Kršo 15', city: 'Vogošća' });
+    expect(merged.name).toBe('Afan Kulaglić');
+    expect(merged.street).toBe('Braće Kršo 15');
+    expect(merged.phone).toBe('062574122');
+    expect(merged.postalCode).toMatch(/^\d{5}$/);
+  });
+});

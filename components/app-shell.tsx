@@ -9,11 +9,12 @@ import { Badge, Button, Spinner } from '@/components/ui/primitives';
 import { AIKeysPill } from '@/components/ai-keys-pill';
 import { AIUsagePill } from '@/components/ai-usage-pill';
 import { cn, initials } from '@/lib/utils';
-import { Boxes, CloudOff, LogOut, ScrollText, Settings2, Sparkles } from 'lucide-react';
+import { Boxes, CloudOff, LogOut, ScrollText, Settings2, Sparkles, Truck } from 'lucide-react';
 
 const NAV = [
   { href: '/', label: 'Radni prostor', icon: Sparkles },
   { href: '/products', label: 'Proizvodi', icon: Boxes },
+  { href: '/posiljke', label: 'Pošiljke', icon: Truck },
   { href: '/rules', label: 'Pravila', icon: ScrollText },
   { href: '/settings', label: 'Postavke', icon: Settings2 },
 ];
