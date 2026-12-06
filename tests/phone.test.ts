@@ -30,4 +30,15 @@ describe('telefon za GigaHub', () => {
     expect(isUsableOrderPhone('062576456')).toBe(true);
     expect(isUsableOrderPhone('123')).toBe(false);
   });
+
+  it('ne skraćuje broj koji poslije pozivnog ima 7 cifara (060…)', () => {
+    expect(normalizeOrderPhone('060 123 4567')).toBe('0601234567');
+    expect(normalizeOrderPhone('+387 60 123 4567')).toBe('0601234567');
+    expect(normalizeOrderPhone('060/123-4567')).toBe('0601234567');
+    expect(isUsableOrderPhone('0601234567')).toBe(true);
+  });
+
+  it('zadržava i 8 cifara poslije pozivnog (fiksni sa 3 cifre grada)', () => {
+    expect(normalizeOrderPhone('033 123 4567')).toBe('0331234567');
+  });
 });

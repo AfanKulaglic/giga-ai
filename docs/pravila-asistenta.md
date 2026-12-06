@@ -279,3 +279,8 @@ Napomene za uređivanje:
 - **Telefon** se uvijek svodi na lokalni format bez razmaka i bez državnog poziva: `+387 62 574 122`, `00387…`, `387…`, `062/574-122` → `062574122`.
 - **Poštanski broj** dolazi isključivo iz zvanične tabele pošta; ako grada nema u tabeli, polje ostaje prazno i agent ga provjerava.
 - AI se koristi **samo kao dopuna** kad parser ne prepozna neko polje, sa kratkim odgovorom; ništa se ne izmišlja.
+
+**R42 — Telefon se nikad ne skraćuje (06.12.2026)**
+- Broj se samo čisti: bez državnog poziva (387 / +387 / 00387), bez razmaka, crtica i zagrada. **Cifre se ne odbacuju.**
+- Dužina nije ista za sve pozivne: `061234567` (9 cifara) i `0601234567` (10 cifara, pozivni + 7 cifara) su oba ispravna i oba se čuvaju kako jesu.
+- Ako broj dođe bez vodeće nule, dodaje se nula; ako je došao sa 387, državni poziv se uklanja.

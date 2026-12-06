@@ -1,9 +1,11 @@
 /**
  * Telefonski brojevi za GigaHub narudžbu.
  *
- * GigaHub polje prima samo lokalni format: `062576456`, bez državnog poziva
- * (387 / +387 / 00387) i bez crtica, razmaka ili zagrada. Više brojeva se piše
- * odvojeno zarezom i razmakom: `062576456, 066234888`.
+ * GigaHub polje prima lokalni format: bez državnog poziva (387 / +387 / 00387),
+ * bez razmaka, crtica i zagrada. Dužina nije ista za sve brojeve: mobilni su
+ * najčešće `061234567` (9 cifara), ali neki imaju i 7 cifara poslije pozivnog,
+ * npr. `0601234567` (10 cifara). Zato se broj NIKAD ne skraćuje — samo se
+ * ukloni državni poziv i sve što nije cifra.
  */
 export function normalizeOrderPhone(raw: string | null | undefined): string {
   if (!raw) return '';
@@ -14,12 +16,11 @@ export function normalizeOrderPhone(raw: string | null | undefined): string {
   // 00387..., 387..., +387... -> bez državnog poziva.
   if (local.startsWith('00387')) local = local.slice(5);
   else if (local.startsWith('387')) local = local.slice(3);
-  // Ponekad je broj zapisan kao "387 62 576 456" pa je vodeća nula izgubljena.
-  if (!local.startsWith('0') && local.length <= 9) local = `0${local}`;
+  // Broj zapisan bez vodeće nule ("62576456", "33123456") dobija nulu.
+  if (!local.startsWith('0') && local.length >= 8 && local.length <= 10) local = `0${local}`;
 
-  // Lokalni broj u BiH ima 9 cifara (0 + 8). Sve preko toga je ostatak
-  // nekog prefiksa — zadržavamo prvih 9 da polje ostane validno.
-  if (local.length > 9) local = local.slice(0, 9);
+  // Apsurdno dug niz (više brojeva zalepljenih) — ostaje prvih 15 cifara.
+  if (local.length > 15) local = local.slice(0, 15);
   return local;
 }
 
@@ -42,5 +43,6 @@ export function normalizeOrderPhones(raw: string | null | undefined): string {
 /** Ima li vrijednost barem jedan upotrebljiv broj (9 cifara, počinje nulom). */
 export function isUsableOrderPhone(raw: string | null | undefined): boolean {
   const phone = normalizeOrderPhone(raw);
-  return /^0\d{8}$/.test(phone);
+  // 9 cifara (0 + 8) ili 10 cifara (0 + 9) — neki pozivni imaju 7 cifara.
+  return /^0\d{8,9}$/.test(phone);
 }

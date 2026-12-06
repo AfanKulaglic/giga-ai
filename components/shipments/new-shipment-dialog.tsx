@@ -36,10 +36,13 @@ export function NewShipmentDialog({
   open,
   onOpenChange,
   productName,
+  sku,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   productName?: string | null;
+  /** Šifra artikla: link vodi na istu stranicu kao dugme „Skladište". */
+  sku?: string | null;
 }) {
   const { toast } = useToast();
   const [raw, setRaw] = React.useState('');
@@ -192,12 +195,13 @@ export function NewShipmentDialog({
             Zatvori
           </Button>
           <a
-            href="https://gigahub.ba/admin/orders"
+            href={sku ? `https://gigahub.ba/article/${sku}/a` : 'https://gigahub.ba/admin/articles'}
             target="_blank"
             rel="noreferrer"
+            title={sku ? 'Otvori artikal u skladištu (šifra = SKU)' : 'Otvori skladište (svi artikli)'}
             className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
-            Otvori GigaHub <ExternalLink className="h-3 w-3" />
+            Skladište <ExternalLink className="h-3 w-3" />
           </a>
           <Button variant="primary" size="sm" onClick={() => copy(asLines, 'Sva polja')}>
             <Copy className="h-3.5 w-3.5" /> Kopiraj sve

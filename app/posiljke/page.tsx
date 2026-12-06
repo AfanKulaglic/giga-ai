@@ -69,12 +69,12 @@ export default function ShipmentsPage() {
           </p>
         </div>
         <a
-          href="https://gigahub.ba/admin/orders"
+          href="https://gigahub.ba/admin/articles"
           target="_blank"
           rel="noreferrer"
           className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          Otvori GigaHub <ExternalLink className="h-3 w-3" />
+          Skladište <ExternalLink className="h-3 w-3" />
         </a>
       </div>
 

@@ -1130,7 +1130,12 @@ export function ProductDetailDialog({
       </DialogContent>
 
       {/* Modal na modal: priprema pošiljke ostaje preko proizvoda. */}
-      <NewShipmentDialog open={shipmentOpen} onOpenChange={setShipmentOpen} productName={product?.name ?? null} />
+      <NewShipmentDialog
+        open={shipmentOpen}
+        onOpenChange={setShipmentOpen}
+        productName={product?.name ?? null}
+        sku={product?.sku ?? null}
+      />
     </Dialog>
   );
 }
