@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Calculator, ChevronDown, Copy, Package, Pencil, Trash2, X } from 'lucide-react';
+import { Calculator, ChevronDown, Copy, Package, Pencil, Trash2, Truck, X } from 'lucide-react';
 import { Button } from '@/components/ui/primitives';
 import { formatMoney } from '@/lib/domain/money';
 import { deliveryForWeight } from '@/lib/domain/weightDelivery';
@@ -131,15 +131,30 @@ export function QuoteDock({
                     </div>
                     <div className="mt-0.5 flex items-baseline justify-between gap-2 text-[10.5px] text-muted-foreground">
                       <span className="tabular-nums">
-                        {item.quantity} × {formatMoney(unitAfterDiscount(item), item.currency)}
+                        {item.quantity} kom = {formatMoney(lineTotal(item), item.currency)}
+                      </span>
+                      <span className="shrink-0 text-[12px] font-semibold tabular-nums text-[hsl(var(--success))]">
+                        {formatMoney(unitAfterDiscount(item), item.currency)}
                         {item.discountPercent > 0 ? (
-                          <span className="ml-1 text-[hsl(var(--success))]">−{item.discountPercent}%</span>
+                          <span className="ml-1 text-[10.5px] font-normal">−{item.discountPercent}%</span>
                         ) : null}
-                        {weight > 0 ? <span className="ml-1">· {kg(weight)} kg</span> : null}
                       </span>
-                      <span className="shrink-0 text-[12px] font-semibold tabular-nums text-foreground">
-                        {formatMoney(lineTotal(item), item.currency)}
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] text-muted-foreground tabular-nums">
+                        {weight > 0 ? `težina ${kg(weight)} kg` : 'težina nije unesena'}
                       </span>
+                      {/* Žuto dugme: vodi na GigaHub artikal (kao u modalu detalja). */}
+                      <a
+                        href={item.sku ? `https://gigahub.ba/article/${item.sku}/a` : 'https://gigahub.ba/admin/articles'}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={item.sku ? `Nova pošiljka — otvara artikal ${item.sku} u skladištu` : 'Nova pošiljka — otvara skladište'}
+                        onClick={(event) => event.stopPropagation()}
+                        className="inline-flex h-5 shrink-0 items-center gap-1 rounded border border-amber-400 bg-amber-400 px-1.5 text-[10px] font-semibold text-blue-900 transition-colors hover:bg-amber-300"
+                      >
+                        <Truck className="h-2.5 w-2.5 text-blue-700" /> Nova pošiljka
+                      </a>
                     </div>
                   </div>
                 </li>
