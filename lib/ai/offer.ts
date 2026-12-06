@@ -26,7 +26,7 @@ export function isOfferQuestion(text: string): boolean {
   return /koliko\s+(sve\s+)?(modela|vrsta|komada|razli[cč]itih|boja|dimenzija|proizvoda)/iu.test(normalized);
 }
 /** Proizvodi koje smijemo ponuditi: samo na stanju (R26). */
-export function offerCandidates(products: Product[], limit = 15): Product[] {
+export function offerCandidates(products: Product[], limit = 30): Product[] {
   const seen = new Set<string>();
   const out: Product[] = [];
   for (const product of products) {

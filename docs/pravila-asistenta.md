@@ -308,3 +308,10 @@ Napomene za uređivanje:
 - Modal proizvoda prikazuje **opis proizvoda** (sa skladišta, ako postoji; inače sa sajta) i **sve specifikacije** (sajt + skladište, bez duplikata).
 - Kartice imaju **fiksnu visinu sa unutrašnjim skrolom** i sitniji tekst, da sve stane i kad je opis dug.
 - **„Ponovo na stanju"** je posebna kartica (datum i količina dolaska) i prikazuje se samo kad skladište navodi dolazak.
+
+**R47 — Sve stavke iz ponude, bez skraćivanja (07.12.2026)**
+- Kada kupac traži **cijelu ponudu jednog imena** („koje sve THALIA stolove imate", „dostupne MEDISPA ormarice"), odgovor mora sadržavati **svaki** proizvod tog imena koji je na stanju — sa cijenom i dostavom.
+- Spisak se **gradi u kodu**, ne prepušta modelu: model često navede samo prvih nekoliko. Kod traži proizvode po imenu modela (prva riječ naziva) i ubacuje pun spisak na mjesto gdje je model počeo nabrajati.
+- Proizvodi koji nisu na stanju **ne ulaze** u spisak (R26/R31).
+- **Relevantnost**: prolaze samo proizvodi koji dijele najviše riječi sa pitanjem; opšte riječi („ormaric", „komoda", „stol") same ne dovlače tuđe artikle.
+- Provjereno: THALIA → **13 stavki** (svih 13 na stanju), MEDISPA → 2, PULSAR → 3 (77 i 102, bež i bijeli).

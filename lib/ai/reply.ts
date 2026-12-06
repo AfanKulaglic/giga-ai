@@ -903,6 +903,64 @@ ${names}`,
       body = body + '\n\nUz to Vam predlažemo:\n' + suggestionLines.join('\n');
     }
   }
+  // Kada kupac trazi CIJELU ponudu jednog imena („koje THALIA stolove imate”),
+  // model cesto navede samo prvih pet. Zato se puni spisak dopunjuje iz
+  // kataloga — kupac mora dobiti sve sto imamo, sa cijenom i dostavom (R21/R26).
+  const asksWholeOffer =
+    /(koje\s+sve|sta\s+sve|šta\s+sve|sve\s+(imate|dostupne)|dostupne|imate\s+li|ponud|asortiman|iz\s+ponude)/iu.test(
+      messageText,
+    );
+  const offerUniverse: Product[] = [];
+  if (asksWholeOffer && !offerCollection) {
+    const already = rankedProducts.filter(({ product }) => isAvailable(product)).map(({ product }) => product);
+    // Prva rijec naziva je ime modela (THALIA, PULSAR…): po njoj se trazi
+    // ostatak iste linije proizvoda, da spisak bude potpun, a ne prvih sest.
+    const brandWord = (already[0]?.name ?? '').split(/\s+/u)[0] ?? '';
+    const byId = new Map<string, Product>();
+    for (const product of already) byId.set(product.id, product);
+    if (brandWord.length >= 3) {
+      const hits = await store.searchProducts(brandWord, 40);
+      for (const hit of hits) {
+        if (!isAvailable(hit)) continue;
+        if (!hit.name.toLowerCase().includes(brandWord.toLowerCase())) continue;
+        byId.set(hit.id, hit);
+      }
+    }
+    offerUniverse.push(...[...byId.values()].slice(0, 40));
+  }
+  if (offerUniverse.length >= 2) {
+    const flat = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').trim();
+    const listedName = (name: string) => flat(body).includes(flat(name));
+    const missingOffers = offerUniverse.filter((product) => !listedName(product.name));
+    if (missingOffers.length) {
+      const rows: string[] = [];
+      for (const product of offerUniverse) {
+        const additional = await store.getProductAdditional(product.id);
+        const delivery = deliveryFor(product, product.price, additional?.weightKg ?? null, product.currency);
+        rows.push(
+          `• ${product.name} — ${
+            product.price !== null ? formatMoney(product.price, product.currency) : 'cijena nije poznata'
+          }${delivery ? `, dostava ${formatMoney(delivery.amount, delivery.currency)}` : ''}`,
+        );
+      }
+      // Modelov djelimican spisak se uklanja, a puni spisak ide na isto mjesto
+      // (odmah ispod recenice „u ponudi imamo …”), da poruka tece prirodno.
+      const names = offerUniverse.map((product) => flat(product.name));
+      const kept: string[] = [];
+      let insertAt = -1;
+      for (const line of body.split(/\n/u)) {
+        const lower = flat(line);
+        const isProductLine = names.some((name) => lower.includes(name));
+        if (isProductLine && insertAt < 0) insertAt = kept.length;
+        if (!isProductLine) kept.push(line);
+      }
+      const block = ['Sve što imamo na stanju:', ...rows];
+      const merged =
+        insertAt >= 0 ? [...kept.slice(0, insertAt), ...block, ...kept.slice(insertAt)] : [...kept, '', ...block];
+      body = merged.join('\n').replace(/\n{3,}/gu, '\n\n').trim();
+    }
+  }
+
   body = ensureGreeting(body);
   const fullText = appendSignature(body, settings.signature);
 
