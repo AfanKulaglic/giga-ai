@@ -147,9 +147,7 @@ export function QuoteDock({
                     </div>
                     <div className="mt-1 flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
                       <span className="tabular-nums">
-                        <strong className="font-semibold text-foreground">
-                          {item.quantity} kom = {formatMoney(lineTotal(item), item.currency)}
-                        </strong>
+                        {item.quantity} kom = {formatMoney(lineTotal(item), item.currency)}
                       </span>
                       <span className="flex shrink-0 items-center gap-1">
                         {/* Klik na cijenu kopira samo broj sa dvije decimale (npr. 52.12). */}
@@ -157,7 +155,7 @@ export function QuoteDock({
                           type="button"
                           onClick={() => void copyNumber(unitAfterDiscount(item))}
                           title="Kopiraj cijenu po komadu"
-                          className="text-[13px] font-semibold tabular-nums transition-colors hover:text-primary"
+                          className="text-[13px] font-bold tabular-nums transition-colors hover:text-primary"
                         >
                           {formatMoney(unitAfterDiscount(item), item.currency)}
                         </button>
