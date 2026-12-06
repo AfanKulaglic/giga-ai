@@ -7,7 +7,6 @@ import {
   Calculator as CalculatorIcon,
   ChevronDown,
   ClipboardList,
-  Minus,
   Package,
   Plus,
   RefreshCw,
@@ -22,7 +21,7 @@ import { deliveryForWeight } from '@/lib/domain/weightDelivery';
 import { isAvailable } from '@/lib/domain/productVariants';
 import { Badge, Button, Card, EmptyState, Input } from '@/components/ui/primitives';
 import { formatMoney } from '@/lib/domain/money';
-import { cn, relativeTime } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 
 function Section({
   title,
@@ -75,7 +74,6 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
     manualDiscount,
     setManualDiscount,
     addProductToContext,
-    updateQuantity,
     removeProduct,
     refreshProduct,
     bootstrap,
@@ -136,7 +134,7 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
       <Section
         title={`Proizvodi u sesiji (${products.length})`}
         icon={<Package className="h-3.5 w-3.5" />}
-        grow={2}
+        grow={3}
         action={
           <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px]" onClick={() => setSearchOpen(true)}>
             <Plus className="h-3 w-3" /> Dodaj
@@ -153,12 +151,21 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
         ) : (
           <ul className="space-y-2">
             {products.map((p) => {
-              const fresh = catalog[p.productId]?.product;
-              const drifted = fresh && p.unitPrice !== null && fresh.price !== null && fresh.price !== p.unitPrice;
+              const entry = catalog[p.productId];
+              const product = entry?.product;
+              const weightKg = entry?.additional?.weightKg ?? null;
+              const delivery = settings ? deliveryForWeight(weightKg, settings.calculator) : null;
+              const available = product ? isAvailable(product) : null;
+              const total =
+                typeof p.unitPrice === 'number' && delivery ? p.unitPrice + delivery.amount : null;
+              const dims = entry?.additional?.dimensionsCm ?? null;
+              const dimsReady = Boolean(
+                dims && [dims.lengthCm, dims.widthCm, dims.heightCm].some((value) => typeof value === 'number' && value > 0),
+              );
               return (
                 <li
                   key={p.productId}
-                  className="cursor-pointer rounded-xl border bg-background p-2.5 transition-colors hover:border-[hsl(var(--primary)/0.45)] hover:bg-muted/40"
+                  className="cursor-pointer rounded-xl border bg-background p-2 transition-colors hover:border-[hsl(var(--primary)/0.45)] hover:bg-muted/40"
                   onClick={() => setDetailId(p.productId)}
                   role="button"
                   tabIndex={0}
@@ -170,110 +177,95 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                   }}
                   title="Otvori detalje proizvoda"
                 >
-                  <div className="flex items-start gap-2">
-                    {/* Slika proizvoda: agent odmah vidi o komadu je riječ. */}
-                    <div className="relative grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border bg-muted">
-                      <Package className="h-4 w-4 text-muted-foreground" aria-hidden />
-                      {catalog[p.productId]?.product.images?.[0] ? (
+                  <div className="flex items-start gap-2.5">
+                    {/* Veća slika, cela (object-contain) kao na stranici Proizvodi. */}
+                    <div className="relative grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-lg border bg-surface">
+                      <Package className="h-5 w-5 text-muted-foreground" aria-hidden />
+                      {product?.images?.[0] ? (
+                        // eslint-disable-next-line @next/next/no-img-element
                         <img
-                          src={catalog[p.productId]!.product.images[0]!}
+                          src={product.images[0]}
                           alt={p.name}
                           loading="lazy"
                           referrerPolicy="no-referrer"
-                          className="absolute inset-0 h-full w-full object-cover"
+                          className="absolute inset-0 h-full w-full object-contain p-1"
                           onError={(event) => {
                             event.currentTarget.style.display = 'none';
                           }}
                         />
                       ) : null}
                     </div>
-                    <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-1.5 truncate text-[12.5px] font-medium leading-snug">
-                        <span className="truncate">{p.name}</span>
-                        {(() => {
-                          const entry = catalog[p.productId];
-                          if (!entry) return null;
-                          const hasWeight = typeof entry.additional?.weightKg === 'number' && entry.additional.weightKg > 0;
-                          const dims = entry.additional?.dimensionsCm;
-                          const hasDims = Boolean(
-                            dims && [dims.lengthCm, dims.widthCm, dims.heightCm].some((v) => typeof v === 'number' && v > 0),
-                          );
-                          return (
-                            <>
-                              {hasWeight ? null : (
-                                <Badge tone="red" className="shrink-0" title="Dostava se ne može izračunati bez težine">
-                                  bez težine
-                                </Badge>
-                              )}
-                              {hasDims ? null : (
-                                <Badge tone="red" className="shrink-0" title="Dimenzije nisu unesene u sistem">
-                                  bez dimenzija
-                                </Badge>
-                              )}
-                            </>
-                          );
-                        })()}
+
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <div className="flex items-start gap-1.5">
+                        <p className="line-clamp-2 flex-1 text-[12px] font-medium leading-[1.25]">{p.name}</p>
+                        {available !== null ? (
+                          <Badge tone={available ? 'green' : 'red'} className="mt-0.5 shrink-0">
+                            {available ? 'na stanju' : 'nema'}
+                          </Badge>
+                        ) : null}
+                      </div>
+
+                      <div className="mt-1 flex items-baseline gap-1">
+                        <span className="text-[13px] font-semibold tabular-nums">
+                          {p.unitPrice !== null ? formatMoney(p.unitPrice, p.currency) : 'cijena nepoznata'}
+                        </span>
+                        {delivery ? (
+                          <span className="text-[10.5px] text-muted-foreground">
+                            + dov. {formatMoney(delivery.amount, delivery.currency)}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-[10.5px] text-muted-foreground tabular-nums">
+                        {total !== null ? `ukupno ${formatMoney(total, p.currency)}` : 'dostava se ne može izračunati'}
                       </p>
-                      <p className="mt-0.5 text-[10.5px] text-muted-foreground">
-                        {p.sku ? <span className="font-mono">SKU {p.sku} · </span> : null}
-                        {p.unitPrice !== null ? formatMoney(p.unitPrice, p.currency) : 'cijena nepoznata'} · provjereno{' '}
-                        {relativeTime(fresh?.scrapedAt ?? p.priceCheckedAt)}
-                      </p>
-                      {(() => {
-                        const entry = catalog[p.productId];
-                        const weightKg = entry?.additional?.weightKg ?? null;
-                        const dims = entry?.additional?.dimensionsCm;
-                        const parts = dims ? [dims.lengthCm, dims.widthCm, dims.heightCm] : [];
-                        const dimsText = parts.some((value) => typeof value === 'number' && value > 0)
-                          ? `${parts.map((value) => (typeof value === 'number' && value > 0 ? value : '?')).join(' x ')} cm`
-                          : 'dimenzije nisu unesene';
-                        const delivery = settings ? deliveryForWeight(weightKg, settings.calculator) : null;
-                        const status = fresh?.availability?.status;
-                        return (
-                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-muted-foreground">
-                            <Badge tone={status === 'in_stock' ? 'green' : status ? 'red' : 'neutral'}>
-                              {status === 'in_stock' ? 'na stanju' : status ? 'nema na stanju' : 'stanje nepoznato'}
+
+                      <div className="mt-auto flex items-center justify-between gap-1 pt-1">
+                        <span className="truncate font-mono text-[10px] text-muted-foreground">{p.sku ?? '—'}</span>
+                        <span className="flex shrink-0 items-center gap-0.5">
+                          {entry && !weightKg ? (
+                            <Badge tone="red" title="Dostava se ne može izračunati bez težine">
+                              bez tež.
                             </Badge>
-                            <span>{dimsText}</span>
-                            <span>dostava {delivery ? formatMoney(delivery.amount, delivery.currency) : '—'}</span>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label="Osvježi cijenu"
-                        title="Provjeri trenutnu cijenu u katalogu"
-                        onClick={async (event) => {
-                          event.stopPropagation();
-                          setBusyProduct(p.productId);
-                          await refreshProduct(p.productId).catch(() => undefined);
-                          setBusyProduct(null);
-                        }}
-                      >
-                        <RefreshCw className={`h-3 w-3 ${busyProduct === p.productId ? 'animate-spin' : ''}`} />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label="Ukloni proizvod"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          removeProduct(p.productId);
-                        }}
-                      >
-                        <Trash2 className="h-3 w-3 text-muted-foreground" />
-                      </Button>
-                    </div>
+                          ) : null}
+                          {entry && !dimsReady ? (
+                            <Badge tone="red" title="Dimenzije nisu unesene u sistem">
+                              bez dim.
+                            </Badge>
+                          ) : null}
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label="Osvježi cijenu"
+                            title="Provjeri trenutnu cijenu u katalogu"
+                            onClick={async (event) => {
+                              event.stopPropagation();
+                              setBusyProduct(p.productId);
+                              await refreshProduct(p.productId).catch(() => undefined);
+                              setBusyProduct(null);
+                            }}
+                          >
+                            <RefreshCw className={`h-3 w-3 ${busyProduct === p.productId ? 'animate-spin' : ''}`} />
+                          </Button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label="Ukloni proizvod"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              removeProduct(p.productId);
+                            }}
+                          >
+                            <Trash2 className="h-3 w-3 text-muted-foreground" />
+                          </Button>
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  {drifted ? (
+                  {product && p.unitPrice !== null && product.price !== null && product.price !== p.unitPrice ? (
                     <div className="mt-1.5 rounded-lg border border-[hsl(var(--warning)/0.35)] bg-[hsl(var(--warning)/0.08)] px-2 py-1.5 text-[10.5px] text-[hsl(var(--warning))]">
-                      Cijena u katalogu je promijenjena na {formatMoney(fresh.price, fresh.currency)}. Potvrdite koju cijenu koristiti.
+                      Cijena u katalogu je promijenjena na {formatMoney(product.price, product.currency)}.
                       <Button
                         size="sm"
                         variant="ghost"
@@ -287,53 +279,6 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                       </Button>
                     </div>
                   ) : null}
-
-                  <div className="mt-1.5 flex items-center justify-between">
-                    <div className="flex items-center gap-1">
-                      <Button
-                        size="icon-sm"
-                        variant="secondary"
-                        aria-label="Smanji količinu"
-                        disabled={(p.quantity ?? 1) <= 1}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          updateQuantity(p.productId, Math.max(1, (p.quantity ?? 1) - 1));
-                        }}
-                      >
-                        <Minus className="h-3 w-3" />
-                      </Button>
-                      <Input
-                        type="number"
-                        min={1}
-                        value={p.quantity ?? ''}
-                        placeholder="?"
-                        onClick={(event) => event.stopPropagation()}
-                        onChange={(e) => {
-                          const v = e.target.value === '' ? null : Number(e.target.value);
-                          void updateQuantity(p.productId, v === null ? null : Math.max(1, Math.floor(v)));
-                        }}
-                        className="h-6 w-12 px-1 text-center text-[11px] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-                      />
-                      <Button
-                        size="icon-sm"
-                        variant="secondary"
-                        aria-label="Povećaj količinu"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          updateQuantity(p.productId, (p.quantity ?? 0) + 1);
-                        }}
-                      >
-                        <Plus className="h-3 w-3" />
-                      </Button>
-                    </div>
-                    {p.quantity !== null && p.unitPrice !== null ? (
-                      <span className="text-[11.5px] font-medium tabular-nums">
-                        {formatMoney(p.quantity * p.unitPrice, p.currency)}
-                      </span>
-                    ) : (
-                      <Badge tone="amber">količina nije poznata</Badge>
-                    )}
-                  </div>
                 </li>
               );
             })}
