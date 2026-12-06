@@ -46,7 +46,9 @@ const THENS: { value: string; label: string }[] = [
 
 const stockOf = (product: Product) => {
   const status = product.availability?.status;
-  if (status === 'in_stock') return { label: 'Na stanju', tone: 'green' as const };
+  const quantity = product.availability?.quantity;
+  const kom = typeof quantity === 'number' && quantity > 0 ? ` · ${quantity} kom` : '';
+  if (status === 'in_stock') return { label: `Na stanju${kom}`, tone: 'green' as const };
   if (status === 'out_of_stock') return { label: 'Nema', tone: 'red' as const };
   return { label: 'Nije potvrđeno', tone: 'amber' as const };
 };

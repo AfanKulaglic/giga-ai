@@ -83,12 +83,27 @@ function stockBadge(product: Product) {
   return { label: 'Nije potvrđeno', tone: 'amber' as const };
 }
 
-/** GigaHub nekad pise "25.12/2026" — prikazuje se kao "25.12.2026". */
-const normalizeIncoming = (value: string | null | undefined): string =>
-  String(value ?? '')
-    .replace(/(d{1,2}.d{1,2})[/](d{4})/g, '$1.$2')
-    .replace(/s*-s*/g, ' · ')
-    .trim();
+/**
+ * Dolasci iz skladišta: GigaHub nekad piše više datuma ("25.12.2026 → 10 kom ·
+ * 15.01.2027 → 5 kom"). Svi se prikazuju, svaki u svom redu.
+ */
+const incomingLines = (value: string | null | undefined): string[] => {
+  const text = String(value ?? '').trim();
+  if (!text) return [];
+  return text
+    .split(/[|;]/)
+    .flatMap((part) => part.split(/\s{2,}/))
+    .map((part) =>
+      part
+        .replace(/(\d{1,2}[./]\d{1,2})[/.](\d{4})/g, '$1.$2')
+        .replace(/\s*[-–]\s*/g, ' → ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(Boolean);
+};
+
+const normalizeIncoming = (value: string | null | undefined): string => incomingLines(value)[0] ?? '';
 
 /** GigaHub nekad vrati 1×1×1 kao „nema podatka” — takve dimenzije se ne prikazuju. */
 const dimsSane = (values: (number | null | undefined)[]): number[] => {
@@ -912,9 +927,18 @@ export function ProductDetailDialog({
                       <div className="rounded-lg border border-[hsl(var(--warning))]/40 bg-[hsl(var(--warning))]/[0.07] p-2">
                         <SectionTitle>Kada se očekuje na stanju</SectionTitle>
                         <p className="text-[12px] font-semibold leading-tight">
-                          {gigaMeta?.incoming
-                            ? normalizeIncoming(gigaMeta.incoming)
-                            : 'Trenutno nema podatka o roku dolaska za ovaj artikal.'}
+                          {gigaMeta?.incoming ? (
+                            <ul className="space-y-0.5">
+                              {incomingLines(gigaMeta.incoming).map((line) => (
+                                <li key={line} className="flex items-start gap-1.5">
+                                  <span className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-current opacity-60" />
+                                  <span>{line}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            'Trenutno nema podatka o roku dolaska za ovaj artikal.'
+                          )}
                         </p>
                         <p className="mt-0.5 text-[10px] text-muted-foreground">
                           {gigaMeta?.incoming
@@ -964,16 +988,6 @@ export function ProductDetailDialog({
                         })}
                       </div>
                     </div>
-
-                    {gigaMeta?.incoming ? (
-                      <div className="rounded-lg border border-[hsl(var(--warning))]/40 bg-[hsl(var(--warning))]/[0.06] p-2">
-                        <SectionTitle>Ponovo na stanju</SectionTitle>
-                        <p className="text-[13px] font-semibold leading-tight">{normalizeIncoming(gigaMeta.incoming)}</p>
-                        <p className="mt-0.5 text-[10px] text-muted-foreground">
-                          Očekivani dolazak robe — datum i količina.
-                        </p>
-                      </div>
-                    ) : null}
 
                     <div className="rounded-lg border p-2">
                       <div className="flex items-center justify-between">
