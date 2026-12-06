@@ -376,25 +376,6 @@ export default function ProductsPage() {
                           </Badge>
                         </span>
                       )}
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        title="Nova pošiljka"
-                        aria-label={`Nova pošiljka za ${product.name}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          router.push(`/posiljke?nova=1&proizvod=${encodeURIComponent(product.name)}`);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key !== 'Enter' && event.key !== ' ') return;
-                          event.preventDefault();
-                          event.stopPropagation();
-                          router.push(`/posiljke?nova=1&proizvod=${encodeURIComponent(product.name)}`);
-                        }}
-                        className="absolute bottom-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-lg border border-amber-400 bg-amber-400 text-blue-900 opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
-                      >
-                        <Truck className="h-3.5 w-3.5" />
-                      </span>
                     </span>
 
                     <span className="flex min-h-0 flex-1 flex-col gap-0.5 p-2">

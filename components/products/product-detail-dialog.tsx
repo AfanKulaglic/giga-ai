@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { Boxes, Check, ExternalLink, ImageOff, PackageX, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Boxes, Check, ExternalLink, ImageOff, PackageX, Pencil, Plus, Trash2, Truck, X } from 'lucide-react';
+import { NewShipmentDialog } from '@/components/shipments/new-shipment-dialog';
 import { apiFetch } from '@/lib/client/api';
 import { quoteForQuantity } from '@/lib/domain/quantityQuote';
 import type { AdditionalProductField, Product, ProductAdditionalData } from '@/lib/domain/types';
@@ -335,6 +336,7 @@ export function ProductDetailDialog({
   onOpenProduct?: (id: string) => void;
 }) {
   const { toast } = useToast();
+  const [shipmentOpen, setShipmentOpen] = React.useState(false);
   const [product, setProduct] = React.useState<Product | null>(null);
   const [rows, setRows] = React.useState<Row[]>([]);
   const [weightKg, setWeightKg] = React.useState<number | null>(null);
@@ -650,6 +652,14 @@ export function ProductDetailDialog({
                 >
                   giga.ba <ExternalLink className="h-3 w-3" />
                 </a>
+                <button
+                  type="button"
+                  onClick={() => setShipmentOpen(true)}
+                  title="Nova pošiljka"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-400 px-2.5 text-[12px] font-semibold text-blue-900 transition-colors hover:bg-amber-300"
+                >
+                  <Truck className="h-3.5 w-3.5 text-blue-700" /> Nova pošiljka
+                </button>
                 {product.sku ? (
                   <a
                     href={`https://gigahub.ba/article/${product.sku}/a`}
@@ -1118,6 +1128,9 @@ export function ProductDetailDialog({
           </div>
         )}
       </DialogContent>
+
+      {/* Modal na modal: priprema pošiljke ostaje preko proizvoda. */}
+      <NewShipmentDialog open={shipmentOpen} onOpenChange={setShipmentOpen} productName={product?.name ?? null} />
     </Dialog>
   );
 }
