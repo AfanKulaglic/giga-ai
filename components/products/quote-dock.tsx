@@ -51,7 +51,8 @@ export function QuoteDock({
   const delivery = calculator && totalWeightKg > 0 ? deliveryForWeight(totalWeightKg, calculator) : null;
   const deliveryAmount = delivery?.amount ?? 0;
   const grandTotal = Math.round((totals.total + deliveryAmount) * 100) / 100;
-  const kg = (value: number) => value.toLocaleString('bs-BA');
+  // bs-BA decimalni zarez; bez grupisanja hiljada da se ne zamijeni sa decimalom.
+  const kg = (value: number) => value.toFixed(3).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',');
 
   const copy = async () => {
     try {
@@ -97,6 +98,12 @@ export function QuoteDock({
           <ul className="max-h-[44vh] divide-y overflow-y-auto">
             {items.map((item) => {
               const weight = lineWeightKg(item, fallbackKg);
+              const unitWeight =
+                typeof item.weightKg === 'number' && item.weightKg > 0
+                  ? item.weightKg
+                  : typeof fallbackKg === 'number' && fallbackKg > 0
+                    ? fallbackKg
+                    : 0;
               return (
                 <li key={item.productId} className="group flex items-start gap-2 px-2.5 py-2">
                   {/* Slika proizvoda — agent odmah vidi o čemu je riječ. */}
@@ -142,7 +149,16 @@ export function QuoteDock({
                     </div>
                     <div className="mt-0.5 flex items-center justify-between gap-2">
                       <span className="text-[10.5px] text-muted-foreground tabular-nums">
-                        {weight > 0 ? `težina ${kg(weight)} kg` : 'težina nije unesena'}
+                        {weight <= 0 ? (
+                          'težina nije unesena'
+                        ) : item.quantity > 1 ? (
+                          <>
+                            težina {kg(unitWeight)} kg × {item.quantity} —{' '}
+                            <strong className="font-semibold text-foreground">ukupno {kg(weight)} kg</strong>
+                          </>
+                        ) : (
+                          `težina ${kg(weight)} kg`
+                        )}
                       </span>
                       {/* Žuto dugme: vodi na GigaHub artikal (kao u modalu detalja). */}
                       <a
@@ -185,7 +201,7 @@ export function QuoteDock({
                 Dostava
                 {delivery && delivery.upToKg ? ` (do ${kg(delivery.upToKg)} kg)` : ''}
               </span>
-              <span className="tabular-nums">
+              <span className="text-[12px] font-semibold tabular-nums text-foreground">
                 {delivery ? formatMoney(delivery.amount, delivery.currency) : '________ KM'}
               </span>
             </div>

@@ -113,7 +113,7 @@ export function quoteText(
     const weight = lineWeightKg(item, delivery?.fallbackKg ?? null);
     return [
       `• ${item.name} — ${item.quantity} × ${format(unitAfterDiscount(item), item.currency)}${discount} = ${format(lineTotal(item), item.currency)}`,
-      weight > 0 ? `   težina: ${weight.toLocaleString('bs-BA')} kg` : '',
+      weight > 0 ? `   težina: ${weight.toFixed(3).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',')} kg` : '',
     ];
   });
   return [
@@ -122,7 +122,7 @@ export function quoteText(
     `Ukupno (${totals.pieces} kom): ${format(totals.total, currency)}`,
     totals.saved > 0 ? `Ušteda: ${format(totals.saved, currency)}` : '',
     delivery && delivery.weightKg > 0
-      ? `Ukupna težina: ${delivery.weightKg.toLocaleString('bs-BA')} kg → dostava ${format(delivery.amount, currency)}`
+      ? `Ukupna težina: ${delivery.weightKg.toFixed(3).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',')} kg → dostava ${format(delivery.amount, currency)}`
       : '',
     delivery && delivery.weightKg > 0
       ? `UKUPNO SA DOSTAVOM: ${format(delivery.total, currency)}`
