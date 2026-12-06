@@ -198,11 +198,41 @@ export function parseShipmentText(raw: string): ShipmentParseResult {
     fields.street = streetText(streetIdx, true);
   } else {
     const hintIndex = tokens.findIndex((token) => /^(ulica|ul\.?)$/i.test(token));
-    if (hintIndex >= 0) fields.street = tokens.slice(hintIndex + 1, hintIndex + 3).map(cap).join(' ');
-    if (!fields.street && beforeAll.length > 2) {
+    if (hintIndex >= 0) {
+      // „Ul. Salke Bajrića Adnan Hodzic" — riječi iza oznake ulice su ADRESA,
+      // a ime kupca je ono što dolazi poslije ulice.
+      const streetPart = tokens.slice(hintIndex + 1, hintIndex + 3).map(cap);
+      fields.street = streetPart.join(' ');
+      const usedByStreet = new Set(streetPart.map(flat));
+      const afterStreet = tokens
+        .slice(hintIndex + 3)
+        .filter((token) => isNameCandidate(token) && !usedByStreet.has(flat(token)))
+        .slice(0, 2)
+        .map(cap);
+      const beforeStreet = tokens
+        .slice(0, hintIndex)
+        .filter((token) => isNameCandidate(token) && !usedByStreet.has(flat(token)))
+        .slice(0, 2)
+        .map(cap);
+      if (afterStreet.length === 2) fields.name = afterStreet.join(' ');
+      else if (beforeStreet.length === 2) fields.name = beforeStreet.join(' ');
+    } else if (beforeAll.length > 2) {
       fields.street = streetText(beforeAll.slice(-2), false);
       fields.name = nameText(beforeAll.slice(0, 2));
     }
+  }
+
+  // 8) Ime i adresa nikad ne smiju biti iste riječi (R45).
+  const streetSet = new Set(fields.street ? fields.street.split(/\s+/).map(flat) : []);
+  const nameWords = fields.name ? fields.name.split(/\s+/) : [];
+  const cleanName = nameWords.filter((word) => !streetSet.has(flat(word)));
+  if (cleanName.length < nameWords.length) {
+    // Uzmi ime iz riječi koje nisu u ulici.
+    const fallback = tokens
+      .filter((token) => isNameCandidate(token) && !streetSet.has(flat(token)))
+      .slice(0, 2)
+      .map(cap);
+    fields.name = (cleanName.length >= 2 ? cleanName : fallback).join(' ');
   }
 
   // 7) Varijante za provjeru preko OSM-a: ulica od 1, 2 ili 3 riječi, u oba

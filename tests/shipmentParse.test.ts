@@ -146,3 +146,30 @@ describe('raspored ulica pa ime', () => {
     expect(fields.street).toContain('Brace');
   });
 });
+
+describe('ime i adresa se nikad ne poklapaju (R45)', () => {
+  it('„Ul. Salke Bajrića Adnan Hodzic" — ime je Adnan Hodzic, adresa Salke Bajrića', () => {
+    const { fields } = parseShipmentText('Ul. Salke Bajrića Adnan Hodzic 065789456 Janja');
+    expect(fields.name).toBe('Adnan Hodzic');
+    expect(fields.street).toBe('Salke Bajrića');
+    expect(fields.city).toBe('Janja');
+    expect(fields.postalCode).toBe('76316');
+  });
+
+  it('isto kad ime dođe prije oznake ulice', () => {
+    const { fields } = parseShipmentText('Adnan Hodzic Ul. Salke Bajrića 065789456 Janja');
+    expect(fields.name).toBe('Adnan Hodzic');
+    expect(fields.street).toBe('Salke Bajrića');
+  });
+
+  it('ime i adresa nikad nisu iste riječi', () => {
+    for (const text of [
+      'Ul. Salke Bajrića Adnan Hodzic 065789456 Janja',
+      'Brace Krso 16 Afan Salihodzic 067552 144 Vogosca',
+      'Afan Kulaglic Brace Krso 15 Vogosca 062574122',
+    ]) {
+      const { fields } = parseShipmentText(text);
+      expect(fields.name.toLowerCase()).not.toBe(fields.street.toLowerCase());
+    }
+  });
+});

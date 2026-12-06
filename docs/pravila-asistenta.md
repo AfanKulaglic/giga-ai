@@ -298,3 +298,8 @@ Napomene za uređivanje:
 - Zvanični iznosi ostaju isti: 10, 12, 15, 25, 30, 40, 42, 45, 55, 60 KM.
 - Preko 100 kg važi najveća tarifa (60 KM), uz napomenu agentu.
 - Logika je u **jednoj funkciji** `tierForWeightKg()` (`lib/domain/weightDelivery.ts`) i koriste je kalkulator, brzi obračun u modalu, lista proizvoda i AI odgovor.
+
+**R45 — Ime kupca i adresa nikad nisu iste riječi (07.12.2026)**
+- Ime i prezime i adresa **nikada ne smiju sadržavati iste riječi**. Ako se to dogodi, ime se uzima iz riječi koje nisu u adresi.
+- Oznaka ulice (**„ul.", „ulica"**) je jasna granica: riječi iza nje su **adresa**, a ime kupca je ono što dolazi **poslije ulice** (ili prije nje, ako poslije nema imena).
+- Provjereno: `Ul. Salke Bajrića Adnan Hodzic 065789456 Janja` → ime **Adnan Hodzic**, adresa **Salke Bajrića**, Janja 76316.
