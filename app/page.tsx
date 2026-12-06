@@ -6,8 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, Bot, Calculator, MessageSquareText, Settings2, X } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from '@/components/workspace/workspace-context';
 import { SessionHeader } from '@/components/workspace/session-header';
-import { CustomerPanel } from '@/components/workspace/customer-panel';
-import { AssistantPanel } from '@/components/workspace/assistant-panel';
+import { ChatPanel } from '@/components/workspace/chat-panel';
 import { ContextRail } from '@/components/workspace/context-rail';
 import { OrderModal } from '@/components/workspace/order-modal';
 import { Tabs } from '@/components/ui/tabs';
@@ -114,9 +113,8 @@ function WorkspaceSkeleton({ label }: { label: string }) {
 
       <div className="min-h-0 flex-1">
         <div className="hidden h-full min-h-0 grid-cols-12 gap-2 p-2 lg:grid">
-          {panel('col-span-4', 7, true)}
-          {panel('col-span-5', 6, true)}
-          {panel('col-span-3', 5, false)}
+          {panel('col-span-8', 8, true)}
+          {panel('col-span-4', 5, false)}
         </div>
         <div className="flex h-full min-h-0 flex-col gap-2 p-2 lg:hidden">
           <div className={cn(block, 'h-8 w-full max-w-[280px] self-center')} />
@@ -174,13 +172,10 @@ function Workspace() {
       <div className="flex min-h-0 flex-1 flex-col">
         {isDesktop ? (
           <div className="grid min-h-0 flex-1 grid-cols-12 gap-2 p-2">
+            <div className="col-span-8 flex h-full min-h-0 flex-col">
+              <ChatPanel />
+            </div>
             <div className="col-span-4 flex h-full min-h-0 flex-col">
-              <CustomerPanel />
-            </div>
-            <div className="col-span-5 flex h-full min-h-0 flex-col">
-              <AssistantPanel />
-            </div>
-            <div className="col-span-3 flex h-full min-h-0 flex-col">
               <ContextRail onOpenOrder={() => setOrderOpen(true)} />
             </div>
           </div>
@@ -189,8 +184,7 @@ function Workspace() {
             <div className="px-2 pt-2">
               <Tabs
                 items={[
-                  { id: 'customer', label: 'Kupac', icon: <MessageSquareText className="h-3.5 w-3.5" /> },
-                  { id: 'assistant', label: 'AI', icon: <Bot className="h-3.5 w-3.5" /> },
+                  { id: 'customer', label: 'Razgovor', icon: <MessageSquareText className="h-3.5 w-3.5" /> },
                   { id: 'context', label: 'Kalkulator', icon: <Calculator className="h-3.5 w-3.5" /> },
                 ]}
                 value={mobileTab}
@@ -199,10 +193,7 @@ function Workspace() {
               />
             </div>
             <div className={cn('min-h-0 flex-1 p-2', mobileTab !== 'customer' && 'hidden')}>
-              <CustomerPanel />
-            </div>
-            <div className={cn('min-h-0 flex-1 p-2', mobileTab !== 'assistant' && 'hidden')}>
-              <AssistantPanel />
+              <ChatPanel />
             </div>
             <div className={cn('min-h-0 flex-1 p-2', mobileTab !== 'context' && 'hidden')}>
               <ContextRail onOpenOrder={() => setOrderOpen(true)} />
