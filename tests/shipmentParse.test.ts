@@ -31,9 +31,34 @@ describe('parser za novu pošiljku', () => {
   });
 
   it('prijavljuje šta nije našao', () => {
-    const { missing } = parseShipmentText('neki tekst bez ičega');
-    expect(missing).toContain('phone');
+    const { missing } = parseShipmentText('062574122');
     expect(missing).toContain('name');
+    expect(missing).toContain('street');
+    expect(missing).not.toContain('phone');
+  });
+
+  it('prihvata i malim slovima napisano ime i ulicu', () => {
+    const { fields } = parseShipmentText('afan kulaglic brace krso 15 vogosca 062574122');
+    expect(fields.name).toBe('Afan Kulaglic');
+    expect(fields.street).toBe('Brace Krso 15');
+    expect(fields.city.toLowerCase()).toContain('vogo');
+  });
+
+  it('grad napisan na početku ne kvari ime', () => {
+    const { fields } = parseShipmentText('Vogosca Afan Kulaglic Brace Krso 15 062574122');
+    expect(fields.name).toBe('Afan Kulaglic');
+    expect(fields.street).toBe('Brace Krso 15');
+  });
+
+  it('natpisi „Ime:", „Ulica:", „Grad:" se ignorišu', () => {
+    const { fields } = parseShipmentText('Ime: Afan Kulaglic Ulica: Brace Krso 15 Grad: Vogosca Tel: 062574122');
+    expect(fields.name).toBe('Afan Kulaglic');
+    expect(fields.street).toBe('Brace Krso 15');
+  });
+
+  it('kućni broj 15/2 i bb', () => {
+    expect(parseShipmentText('Afan Kulaglic Brace Krso 15/2 Vogosca 062574122').fields.street).toBe('Brace Krso 15/2');
+    expect(parseShipmentText('Afan Kulaglic Brace Krso bb Vogosca 062574122').fields.street).toBe('Brace Krso bb');
   });
 
   it('AI dopunjava samo polja koja fale', () => {
