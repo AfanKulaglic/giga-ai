@@ -71,7 +71,7 @@ export function QuoteDock({
   };
 
   return (
-    <div className="fixed bottom-3 right-3 z-40 w-[352px] overflow-hidden rounded-xl border bg-surface shadow-2xl">
+    <div className="fixed bottom-3 right-3 z-40 w-[410px] overflow-hidden rounded-xl border bg-surface shadow-2xl">
       <div className="flex items-center gap-1.5 border-b bg-muted/50 px-2.5 py-2">
         <Calculator className="h-3.5 w-3.5 text-primary" />
         <button
@@ -105,10 +105,10 @@ export function QuoteDock({
                     ? fallbackKg
                     : 0;
               return (
-                <li key={item.productId} className="group flex items-start gap-2 px-2.5 py-2">
+                <li key={item.productId} className="group flex items-start gap-2.5 px-3 py-2.5">
                   {/* Slika proizvoda — agent odmah vidi o čemu je riječ. */}
-                  <div className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border bg-surface">
-                    <Package className="h-4 w-4 text-muted-foreground" aria-hidden />
+                  <div className="relative grid h-[112px] w-[112px] shrink-0 place-items-center overflow-hidden rounded-lg border bg-surface">
+                    <Package className="h-6 w-6 text-muted-foreground" aria-hidden />
                     {item.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -126,7 +126,7 @@ export function QuoteDock({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start gap-1">
-                      <p className="line-clamp-2 flex-1 text-[11.5px] font-medium leading-[1.25]">{item.name}</p>
+                      <p className="line-clamp-2 flex-1 text-[12px] font-medium leading-[1.3]">{item.name}</p>
                       <span className="flex shrink-0 gap-1 opacity-60 transition-opacity group-hover:opacity-100">
                         <button type="button" onClick={() => onEdit(item)} title="Izmijeni popust ili količinu">
                           <Pencil className="h-3 w-3 text-muted-foreground hover:text-foreground" />
@@ -136,18 +136,22 @@ export function QuoteDock({
                         </button>
                       </span>
                     </div>
-                    <div className="mt-0.5 flex items-baseline justify-between gap-2 text-[10.5px] text-muted-foreground">
+                    <div className="mt-1 flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
                       <span className="tabular-nums">
-                        {item.quantity} kom = {formatMoney(lineTotal(item), item.currency)}
+                        <strong className="font-semibold text-foreground">
+                          {item.quantity} kom = {formatMoney(lineTotal(item), item.currency)}
+                        </strong>
                       </span>
-                      <span className="shrink-0 text-[12px] font-semibold tabular-nums text-[hsl(var(--success))]">
+                      <span className="shrink-0 text-[13px] font-semibold tabular-nums">
                         {formatMoney(unitAfterDiscount(item), item.currency)}
                         {item.discountPercent > 0 ? (
-                          <span className="ml-1 text-[10.5px] font-normal">−{item.discountPercent}%</span>
+                          <span className="ml-1 rounded bg-[hsl(var(--success)/0.15)] px-1 text-[10px] font-semibold text-[hsl(var(--success))]">
+                            −{item.discountPercent}%
+                          </span>
                         ) : null}
                       </span>
                     </div>
-                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                    <div className="mt-1 flex items-center justify-between gap-2">
                       <span className="text-[10.5px] text-muted-foreground tabular-nums">
                         {weight <= 0 ? (
                           'težina nije unesena'
