@@ -14,14 +14,13 @@ export function fromCents(cents: number): number {
   return Math.round(cents) / 100;
 }
 
-export function formatMoney(value: number | null | undefined, currency = CURRENCY): string {
+export function formatMoney(value: number | null | undefined, _currency = CURRENCY): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  return new Intl.NumberFormat('bs-BA', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+  // Iznos se uvijek piše u markama („KM”) — nikad „BAM”, i sa decimalnim zarezom.
+  const fixed = Math.abs(value).toFixed(2);
+  const [whole, decimals] = fixed.split('.');
+  const grouped = (whole ?? '0').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${value < 0 ? '-' : ''}${grouped},${decimals} KM`;
 }
 
 /** Percent of a cent amount, rounded to the nearest cent (half away from zero). */

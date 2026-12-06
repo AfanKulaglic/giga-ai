@@ -80,7 +80,7 @@ export function QuoteDock({
   };
 
   return (
-    <div className="fixed bottom-3 right-3 z-40 w-[372px] overflow-hidden rounded-xl border bg-surface shadow-2xl">
+    <div className="fixed bottom-3 right-3 z-40 w-[336px] overflow-hidden rounded-xl border bg-surface shadow-2xl">
       <div className="flex items-center gap-1.5 border-b bg-muted/50 px-2.5 py-2">
         <Calculator className="h-3.5 w-3.5 text-primary" />
         <button
@@ -114,10 +114,10 @@ export function QuoteDock({
                     ? fallbackKg
                     : 0;
               return (
-                <li key={item.productId} className="group flex items-start gap-2.5 px-3 py-2.5">
+                <li key={item.productId} className="group flex items-start gap-2 px-2.5 py-2">
                   {/* Slika proizvoda — agent odmah vidi o čemu je riječ. */}
-                  <div className="relative grid h-[92px] w-[92px] shrink-0 place-items-center overflow-hidden rounded-lg border bg-surface">
-                    <Package className="h-6 w-6 text-muted-foreground" aria-hidden />
+                  <div className="relative grid h-[74px] w-[74px] shrink-0 place-items-center overflow-hidden rounded-lg border bg-surface">
+                    <Package className="h-5 w-5 text-muted-foreground" aria-hidden />
                     {item.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -149,22 +149,22 @@ export function QuoteDock({
                       <span className="tabular-nums">
                         {item.quantity} kom = {formatMoney(lineTotal(item), item.currency)}
                       </span>
-                      <span className="flex shrink-0 items-center gap-1">
+                      <span className="flex shrink-0 items-center gap-1 font-bold">
                         {/* Klik na cijenu kopira samo broj sa dvije decimale (npr. 52.12). */}
                         <button
                           type="button"
                           onClick={() => void copyNumber(unitAfterDiscount(item))}
                           title="Kopiraj cijenu po komadu"
-                          className="text-[13px] font-bold tabular-nums transition-colors hover:text-primary"
+                          className="text-[12.5px] font-bold tabular-nums transition-colors hover:text-primary"
                         >
                           {formatMoney(unitAfterDiscount(item), item.currency)}
                         </button>
                         {item.discountPercent > 0 ? (
-                          <span className="rounded bg-[hsl(var(--success)/0.15)] px-1 text-[10px] font-semibold text-[hsl(var(--success))]">
+                          <span className="rounded bg-[hsl(var(--success)/0.15)] px-1 text-[10px] font-bold text-[hsl(var(--success))]">
                             −{item.discountPercent}%
                           </span>
                         ) : null}
-                        <span className="text-[10.5px] text-muted-foreground tabular-nums">× {item.quantity}</span>
+                        <span className="text-[11px] tabular-nums">× {item.quantity}</span>
                       </span>
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">

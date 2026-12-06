@@ -323,3 +323,7 @@ Napomene za uređivanje:
 - Na kraju obračuna piše **ukupna težina svih stavki**, iz nje se računa **dostava u markama** po tabeli (R44), pa **ukupno sa dostavom** i dugme **„Kopiraj obračun"**.
 - Obračun pamti **više različitih proizvoda**, svaki sa svojom količinom i popustom; dugme na kartici tada piše **„U obračunu"**.
 - Obračun se čuva u pregledniku (`localStorage`), pa se ne gubi pri osvježavanju stranice.
+
+**R49 — Novac se piše u markama („KM"), nikad „BAM" (07.12.2026)**
+- Sve cijene u aplikaciji i u porukama kupcu idu kroz `formatMoney()` i pišu se kao **`1.234,56 KM`** (decimalni zarez, tačka za hiljade).
+- Oznaka **„BAM" se ne prikazuje nigdje** — ni na proizvodima, ni u obračunu, ni u odgovorima asistenta.
