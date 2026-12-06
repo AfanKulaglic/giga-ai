@@ -157,7 +157,10 @@ export function QuoteDock({
                             <strong className="font-semibold text-foreground">ukupno {kg(weight)} kg</strong>
                           </>
                         ) : (
-                          `težina ${kg(weight)} kg`
+                          <>
+                            težina{' '}
+                            <strong className="font-semibold text-foreground">{kg(weight)} kg</strong>
+                          </>
                         )}
                       </span>
                       {/* Žuto dugme: vodi na GigaHub artikal (kao u modalu detalja). */}
