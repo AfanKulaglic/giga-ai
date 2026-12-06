@@ -35,8 +35,10 @@ interface Found {
   fiscalCode: string | null;
   /** Sve specifikacije koje GigaHub prikazuje (Brend, Boja, Model, materijali…). */
   specs: { label: string; value: string }[];
-  /** Opis proizvoda sa GigaHuba (tab „Opis"). */
+  /** Opis proizvoda sa GigaHuba (tab „Opis"), sa prelomima redova. */
   description: string | null;
+  /** Tekst iz taba „Specifikacije" (kratak sažetak koji GigaHub prikazuje). */
+  specsText: string | null;
   /** MPC (maloprodajna cijena sa PDV) i dolazak robe, ako su prikazani. */
   mpc: number | null;
   incoming: string | null;
@@ -90,17 +92,30 @@ async function readArticle(page: import('puppeteer-core').Page, sku: string): Pr
       fiscalCode: null,
       specs: [],
       description: null,
+      specsText: null,
       mpc: null,
       incoming: null,
       reservations: { offers: null, orders: null, shipments: null },
       notFound: true,
     };
   }
-  const description = (await page.evaluate(() => {
-    const panel = document.querySelector('#nav-home') ?? document.querySelector('.tab-pane.show.active');
-    const text = (panel?.textContent ?? '').replace(/\s+/g, ' ').trim();
-    return text.length > 3 ? text : '';
-  })) as string;
+  const tabsScript = String.raw`(() => {
+    const clean = (value) => String(value == null ? '' : value)
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    const opis = document.querySelector('#nav-home') || document.querySelector('.tab-pane.show.active');
+    const spec = document.querySelector('#nav-profile');
+    return {
+      opis: clean(opis ? opis.innerText : ''),
+      spec: clean(spec ? spec.innerText : ''),
+    };
+  })()`;
+  const tabs = (await page.evaluate(tabsScript)) as { opis: string; spec: string };
+  const description = tabs.opis;
 
   const lines = (await page.evaluate(() => document.body.innerText)) as string;
   const list = lines
@@ -188,6 +203,7 @@ async function readArticle(page: import('puppeteer-core').Page, sku: string): Pr
     fiscalCode: after(list, /^Sifra u kasi/i),
     specs,
     description: description || null,
+    specsText: tabs.spec || null,
     mpc: num(after(list, /^MPC\s*:/i)),
     incoming: after(list, /^DOLASCI\s*:/i),
     reservations: {
@@ -319,6 +335,7 @@ async function main() {
             incoming: found.incoming,
             reservations: found.reservations,
             description: found.description,
+            specsText: found.specsText,
             specsCount: found.specs.length,
             updatedAt: now,
           },

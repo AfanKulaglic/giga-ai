@@ -50,6 +50,8 @@ interface GigaMeta {
   fiscalCode?: string | null;
   /** Opis proizvoda sa GigaHuba (tab „Opis"). */
   description?: string | null;
+  /** Tekst iz taba „Specifikacije". */
+  specsText?: string | null;
   incoming?: string | null;
   reservations?: { offers?: number | null; orders?: number | null; shipments?: number | null } | null;
   updatedAt?: string | null;
@@ -654,9 +656,12 @@ export function ProductDetailDialog({
     (product?.shortDescription ?? '') ||
     (product?.descriptionHtml ?? '').replace(/<[^>]*>/g, ' ')
   )
-    .replace(/\s+/g, ' ')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
-  /** Sve specifikacije: sajt + ono što postoji samo u skladištu (bez duplikata). */
   const allSpecs = [
     ...specs.map(([label, value]) => ({ label, value })),
     ...gigaOnlySpecs.map((spec) => ({ label: spec.fieldName, value: spec.value })),
@@ -1037,13 +1042,18 @@ export function ProductDetailDialog({
                     {/* Sve specifikacije (sajt + skladište) u jednoj skrolovanoj kartici. */}
                     <div className="overflow-hidden rounded-lg border p-2">
                       <SectionTitle>Specifikacije proizvoda</SectionTitle>
-                      {allSpecs.length ? (
+                      {allSpecs.length || gigaMeta?.specsText ? (
                         <div className="mt-1 max-h-[132px] overflow-y-auto pr-1">
                           <dl>
                             {allSpecs.map((spec) => (
                               <Pair key={`${spec.label}|${spec.value}`} label={spec.label} value={spec.value} />
                             ))}
                           </dl>
+                          {gigaMeta?.specsText ? (
+                            <p className="mt-1 whitespace-pre-line border-t pt-1 text-[10px] leading-[1.4] text-muted-foreground">
+                              {gigaMeta.specsText}
+                            </p>
+                          ) : null}
                         </div>
                       ) : (
                         <p className="text-[10.5px] text-muted-foreground">Nema objavljenih specifikacija.</p>
