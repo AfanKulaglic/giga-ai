@@ -340,7 +340,7 @@ export default function ProductsPage() {
             description="Probaj drugi naziv, kategoriju ili isključi filter „samo na stanju”."
           />
         ) : (
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8">
             {items.map((product) => {
               const stock = stockOf(product);
               const totalPrice =
@@ -353,13 +353,13 @@ export default function ProductsPage() {
                     onClick={() => openProduct(product.id)}
                     className="group flex h-full w-full flex-col overflow-hidden rounded-xl border bg-background text-left transition-colors hover:border-primary/40 hover:shadow-sm"
                   >
-                    <span className="relative grid h-[150px] w-full place-items-center overflow-hidden bg-surface">
+                    <span className="relative grid aspect-square w-full place-items-center overflow-hidden bg-surface">
                       {product.images?.[0] ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={product.images[0]}
                           alt=""
-                          className="max-h-full max-w-full object-contain p-1"
+                          className="absolute inset-0 h-full w-full object-contain p-1"
                           loading="lazy"
                         />
                       ) : (
@@ -380,12 +380,12 @@ export default function ProductsPage() {
                       )}
                     </span>
 
-                    <span className="flex min-h-0 flex-1 flex-col gap-0.5 p-2">
-                      <span className="line-clamp-2 text-[12px] font-medium leading-[1.25]">{product.name}</span>
-                      <span className="mt-auto block text-[13px] font-semibold tabular-nums">
+                    <span className="flex min-h-0 flex-1 flex-col gap-0.5 p-1.5">
+                      <span className="line-clamp-2 text-[11px] font-medium leading-[1.2]">{product.name}</span>
+                      <span className="mt-auto block text-[12px] font-semibold tabular-nums">
                         {formatMoney(product.price)}
                         {(product as ProductRow).delivery ? (
-                          <span className="ml-1 text-[10.5px] font-normal text-muted-foreground">
+                          <span className="ml-1 text-[10px] font-normal text-muted-foreground">
                             + dov. {formatMoney((product as ProductRow).delivery!.amount)}
                           </span>
                         ) : null}
