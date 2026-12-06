@@ -32,6 +32,28 @@ const NAME_STOP = new Set(['ulica', 'ul', 'bb', 'naselje', 'put', 'bulevar', 'tr
 
 const cleanToken = (token: string) => token.replace(/^[,;.]+|[,;.]+$/g, '');
 
+/**
+ * Pronalazi broj telefona u tekstu. Za svaki niz cifara proba i njegove
+ * završetke (bez kućnog i poštanskog broja ispred) i vraća prvi koji je
+ * upotrebljiv, sa originalnim tekstom da bi se mogao ukloniti iz upita.
+ */
+function findPhoneInText(text: string): { raw: string; phone: string } | null {
+  const matches = [...text.matchAll(/\+?\d[\d\s\-/().]{4,}\d/g)];
+  for (const match of matches) {
+    const raw = match[0];
+    const groups = raw.split(/\s+/).filter(Boolean);
+    for (let from = 0; from < groups.length; from += 1) {
+      const piece = groups.slice(from).join(' ');
+      const phone = normalizeOrderPhone(piece);
+      if (isUsableOrderPhone(phone)) return { raw: piece, phone };
+    }
+    const whole = normalizeOrderPhone(raw);
+    if (isUsableOrderPhone(whole)) return { raw, phone: whole };
+  }
+  return null;
+}
+
+
 /** Bez dijaкritike i velikih slova — "Vogošća" i "Vogosca" su isto. */
 const flat = (value: string) =>
   value
@@ -54,72 +76,102 @@ export function parseShipmentText(raw: string): ShipmentParseResult {
   const fields: ShipmentFields = { name: '', phone: '', street: '', city: '', postalCode: '', delivery: '' };
   if (!text) return { fields, missing: ['name', 'phone', 'street', 'city', 'postalCode'], postalCandidates: [] };
 
-  // 1) Telefon: najduži niz cifara koji izgleda kao broj.
-  const phoneMatch = text.match(/(\+?\d[\d\s\-/().]{6,}\d)/);
-  let phoneRaw = '';
-  if (phoneMatch) {
-    const candidate = normalizeOrderPhone(phoneMatch[0]);
-    if (isUsableOrderPhone(candidate)) {
-      fields.phone = candidate;
-      phoneRaw = phoneMatch[0];
-    }
-  }
-  const withoutPhone = phoneRaw ? text.replace(phoneRaw, ' ') : text;
+  // 1) Telefon: probaj sve nizove cifara i uzmi onaj koji je stvarno broj.
+  //    („15 71320 062574122" ne smije pojesti kućni broj i poštanski broj.)
+  const phone = findPhoneInText(text);
+  if (phone) fields.phone = phone.phone;
+  let rest = phone ? text.replace(phone.raw, ' ') : text;
 
-  // 2) Grad: iz zvanične tabele poštanskih brojeva (nikad izmišljen).
-  const places = findPostalCodesInText(withoutPhone, 3);
+  // 2) Poštanski broj: ako je napisan, iz njega se zna grad (zvanična tabela).
+  const explicitPostal = /\b(\d{5})\b/.exec(rest)?.[1] ?? '';
+  const postalByCode = explicitPostal ? lookupPostalCodes(explicitPostal, 1)[0] : undefined;
+  if (postalByCode) {
+    fields.postalCode = postalByCode.code;
+    fields.city = postalByCode.place;
+    rest = rest.replace(explicitPostal, ' ');
+  }
+
+  // 3) Grad iz naziva mjesta (i u padežu, npr. „u Vogošći").
+  const places = findPostalCodesInText(rest, 3);
   const postalCandidates = places.map((place) => ({ code: place.code, place: place.place }));
   const cityWords = new Set(places.flatMap((place) => place.place.split(/\s+/).map(flat)));
-  if (places[0]) {
+  if (!fields.city && places[0]) {
     fields.city = places[0].place;
     fields.postalCode = places[0].code;
   }
+  // Grad iz teksta se sklanja da se ne bi pomiješao sa imenom ili ulicom.
+  for (const place of places) {
+    rest = rest.replace(new RegExp(place.mentioned, 'gi'), ' ');
+  }
 
-  const tokens = withoutPhone
+  const tokens = rest
     .replace(/\b\d{5}\b/g, ' ')
     .split(/\s+/)
     .map(cleanToken)
     .filter(Boolean);
 
-  const used = new Set<number>();
-  // 3) Ime i prezime: prve dvije capitalized riječi koje nisu grad/ulica/broj.
-  const nameWords: string[] = [];
-  for (let index = 0; index < tokens.length && nameWords.length < 2; index += 1) {
-    const token = tokens[index]!;
-    const lower = flat(token);
-    if (NAME_STOP.has(lower) || STREET_HINTS.test(token) || cityWords.has(lower) || /\d/.test(token)) continue;
-    if (!isCapitalizedWord(token)) continue;
-    nameWords.push(token);
-    used.add(index);
-  }
-  fields.name = nameWords.join(' ');
+  const isNameCandidate = (token: string) =>
+    !/\d/.test(token) && isCapitalizedWord(token) && !NAME_STOP.has(flat(token)) && !cityWords.has(flat(token));
 
-  // 4) Ulica: riječi neposredno prije kućnog broja (najviše dvije) + broj.
-  let numberIndex = -1;
-  for (let index = 0; index < tokens.length; index += 1) {
-    if (used.has(index)) continue;
-    if (/^\d{1,4}[a-zA-Z]?$/.test(tokens[index]!)) {
-      numberIndex = index;
-      break;
-    }
+  // 4) Kućni broj je granica između imena i ulice.
+  const numberIndex = tokens.findIndex((token) => /^\d{1,4}[a-zA-Z]?$/.test(token));
+
+  // 5) Ime i prezime: najviše tri riječi sa početka, bez ponavljanja.
+  const startRun: number[] = [];
+  const limit = numberIndex >= 0 ? numberIndex : tokens.length;
+  for (let index = 0; index < limit && startRun.length < 3; index += 1) {
+    if (!isNameCandidate(tokens[index]!)) break;
+    startRun.push(index);
   }
+  let nameIndexes = startRun.slice(0, 2);
+  // „Afan Kulaglic Afan Kulaglic …" — ime je napisano dva puta, uzima se jednom.
+  while (
+    nameIndexes.length === 2 &&
+    startRun.includes(nameIndexes[1]! + 1) &&
+    startRun.includes(nameIndexes[1]! + 2) &&
+    flat(tokens[nameIndexes[0]!]!) === flat(tokens[nameIndexes[1]! + 1]!) &&
+    flat(tokens[nameIndexes[1]!]!) === flat(tokens[nameIndexes[1]! + 2]!)
+  ) {
+    nameIndexes = [nameIndexes[0]!, nameIndexes[1]!];
+    break;
+  }
+  // Isto ime dva puta zaredom („Afan Afan Kulaglic").
+  if (
+    startRun.length >= 2 &&
+    flat(tokens[startRun[0]!]!) === flat(tokens[startRun[1]!]!) &&
+    startRun.length >= 3
+  ) {
+    nameIndexes = [startRun[0]!, startRun[2]!];
+  }
+  fields.name = nameIndexes.map((index) => tokens[index]!).join(' ');
+
+  // 6) Ulica: riječi između imena i kućnog broja (najviše tri).
   if (numberIndex >= 0) {
-    const streetWords: string[] = [];
-    for (let index = numberIndex - 1; index >= 0 && streetWords.length < 2; index -= 1) {
-      if (used.has(index)) break;
-      const lower = flat(tokens[index]!);
-      if (cityWords.has(lower) || NAME_STOP.has(lower) || /\d/.test(tokens[index]!)) break;
-      streetWords.unshift(tokens[index]!);
-      used.add(index);
+    const ignore = new Set(nameIndexes);
+    // Preskoči ponovljeno ime prije ulice.
+    let cursor = Math.max(...nameIndexes) + 1;
+    while (
+      cursor + 1 < numberIndex &&
+      ignore.size >= 2 &&
+      flat(tokens[cursor]!) === flat(tokens[nameIndexes[0]!]!) &&
+      flat(tokens[cursor + 1]!) === flat(tokens[nameIndexes[1]!] ?? '')
+    ) {
+      cursor += 2;
     }
-    fields.street = [...streetWords, tokens[numberIndex]!].join(' ');
+    const streetWords: string[] = [];
+    for (let index = Math.max(cursor, numberIndex - 3); index < numberIndex; index += 1) {
+      if (ignore.has(index)) continue;
+      if (cityWords.has(flat(tokens[index]!)) || NAME_STOP.has(flat(tokens[index]!))) continue;
+      streetWords.push(tokens[index]!);
+    }
+    fields.street = [...streetWords, tokens[numberIndex]!].join(' ').trim();
   } else {
-    // Bez kućnog broja: "ul. Ferhadija" ili "Ferhadija bb".
-    const hintIndex = tokens.findIndex((token) => STREET_HINTS.test(token) && !used.has(tokens.indexOf(token)));
+    // Bez kućnog broja: „ul. Ferhadija" ili „Ferhadija bb".
+    const hintIndex = tokens.findIndex((token) => STREET_HINTS.test(token));
     if (hintIndex >= 0) {
       const skipHintWord = /^(ulica|ul\.?|bb|b\.b\.)$/i.test(tokens[hintIndex]!);
-      const start = skipHintWord ? hintIndex + 1 : hintIndex;
-      fields.street = tokens.slice(start, start + 2).join(' ');
+      const from = skipHintWord ? hintIndex + 1 : hintIndex;
+      fields.street = tokens.slice(from, from + 2).join(' ');
     }
   }
 

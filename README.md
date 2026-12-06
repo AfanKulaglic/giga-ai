@@ -130,6 +130,13 @@ npm run daily:register -- 07:30  # isto, ali u 07:30
 npm run daily:unregister       # ukloni zadatak
 ```
 
+#### Pošiljke (bez AI tokena)
+
+Stranica **Pošiljke** priprema podatke za „Novu pošiljku": zalijepiš jedan red
+kupca i polja se popune pravilima (bez AI). Provjera ulice ide preko OSM servisa
+(keš 6 h). AI je isključen po defaultu; uključuje se sa `SHIPMENT_AI=on` u
+`.env.local`.
+
 `scripts/daily-sync.cjs` sam pokrene Chrome sa GigaHub profilom ako ne radi
 (CDP na `9222`), pročita sve artikle i zatim povuče cijeli katalog sa giga.ba.
 Logovi: `backups/daily-sync.log` i `backups/daily-task.log`. Računar mora biti

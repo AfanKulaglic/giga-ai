@@ -2,6 +2,7 @@ import { requireAuth } from '@/lib/api/auth';
 import { jsonError, ok } from '@/lib/api/errors';
 import { isAIAvailable, chatJson } from '@/lib/ai/client';
 import { mergeShipmentAI, parseShipmentText, type ShipmentFields } from '@/lib/domain/shipmentParse';
+import { verifyStreetInCity } from '@/lib/domain/streetLookup';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -24,7 +25,11 @@ export async function POST(req: Request) {
     let fields: ShipmentFields = parsed.fields;
     let usedAI = false;
 
-    if (parsed.missing.length && isAIAvailable()) {
+    // AI je isključen po defaultu: parser pokriva skoro sve, a ovako pošiljke
+    // ne troše kvotu tokom cijelog dana rada. Uključi sa SHIPMENT_AI=on.
+    const aiEnabled = (process.env.SHIPMENT_AI ?? 'off').toLowerCase() === 'on';
+    const needsAI = parsed.missing.includes('name') || parsed.missing.includes('street');
+    if (aiEnabled && needsAI && isAIAvailable()) {
       try {
         const result = await chatJson<Partial<ShipmentFields>>({
           messages: [
@@ -51,7 +56,11 @@ export async function POST(req: Request) {
       (key) => !fields[key],
     );
 
-    return ok({ fields, missing, usedAI, postalCandidates: parsed.postalCandidates });
+    // Provjera da ulica pripada tom gradu — OSM, bez AI i bez tokena.
+    const streetCheck =
+      fields.street && fields.city ? await verifyStreetInCity(fields.street, fields.city) : 'unknown';
+
+    return ok({ fields, missing, usedAI, streetCheck, postalCandidates: parsed.postalCandidates });
   } catch (err) {
     return jsonError(err);
   }

@@ -49,6 +49,7 @@ export function NewShipmentDialog({
   const [fields, setFields] = React.useState<ShipmentFields>(EMPTY);
   const [missing, setMissing] = React.useState<string[]>([]);
   const [usedAI, setUsedAI] = React.useState(false);
+  const [streetCheck, setStreetCheck] = React.useState<'yes' | 'no' | 'unknown'>('unknown');
   const [parsing, setParsing] = React.useState(false);
 
   React.useEffect(() => {
@@ -72,10 +73,13 @@ export function NewShipmentDialog({
     let cancelled = false;
     setParsing(true);
     const timer = setTimeout(() => {
-      apiFetch<{ fields: ShipmentFields; missing: string[]; usedAI: boolean }>('/api/shipment/parse', {
-        method: 'POST',
-        body: JSON.stringify({ text }),
-      })
+      apiFetch<{ fields: ShipmentFields; missing: string[]; usedAI: boolean; streetCheck: 'yes' | 'no' | 'unknown' }>(
+        '/api/shipment/parse',
+        {
+          method: 'POST',
+          body: JSON.stringify({ text }),
+        },
+      )
         .then((data) => {
           if (cancelled) return;
           setFields((previous) => ({
@@ -85,6 +89,7 @@ export function NewShipmentDialog({
           }));
           setMissing(data.missing ?? []);
           setUsedAI(Boolean(data.usedAI));
+          setStreetCheck(data.streetCheck ?? 'unknown');
         })
         .catch(() => undefined)
         .finally(() => {
@@ -183,6 +188,12 @@ export function NewShipmentDialog({
               );
             })}
           </div>
+
+          {streetCheck === 'no' ? (
+            <p className="rounded-lg border border-[hsl(var(--warning))]/50 bg-[hsl(var(--warning))]/[0.08] px-2 py-1.5 text-[10.5px] leading-relaxed">
+              Ulica nije potvrđena za taj grad. Provjeri da ime kupca nije upisano kao ulica.
+            </p>
+          ) : null}
 
           <div className="rounded-lg border bg-muted/30 p-2 text-[10.5px] leading-relaxed text-muted-foreground">
             Aplikacija <strong className="text-foreground">ne upisuje ništa u GigaHub</strong> — GigaHub je tuđi sistem i

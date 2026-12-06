@@ -284,3 +284,10 @@ Napomene za uređivanje:
 - Broj se samo čisti: bez državnog poziva (387 / +387 / 00387), bez razmaka, crtica i zagrada. **Cifre se ne odbacuju.**
 - Dužina nije ista za sve pozivne: `061234567` (9 cifara) i `0601234567` (10 cifara, pozivni + 7 cifara) su oba ispravna i oba se čuvaju kako jesu.
 - Ako broj dođe bez vodeće nule, dodaje se nula; ako je došao sa 387, državni poziv se uklanja.
+
+**R43 — Pošiljke troše 0 AI tokena (06.12.2026)**
+- „Nova pošiljka" radi **bez AI**: ime, telefon, ulica, grad i poštanski broj se prepoznaju pravilima (parser) — nula tokena, radi cijeli dan.
+- AI se uključuje samo ako vlasnik to traži, varijablom `SHIPMENT_AI=on`, i tada se zove **samo kad parser ne nađe ime ili ulicu**.
+- Provjera da ulica pripada gradu ide preko OpenStreetMap servisa (bez AI), sa kešom 6 sati i najviše jednim zahtjevom u sekundi.
+- Ako je ime napisano dva puta, uzima se **jednom**; ime se nikad ne upisuje kao ulica.
+- Ako je naveden samo poštanski broj, grad se uzima iz zvanične tabele pošta; ako je naveden grad, poštanski broj se traži u tabeli.

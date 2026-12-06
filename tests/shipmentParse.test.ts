@@ -45,3 +45,23 @@ describe('parser za novu pošiljku', () => {
     expect(merged.postalCode).toMatch(/^\d{5}$/);
   });
 });
+
+describe('parser: duplo ime i poštanski broj', () => {
+  it('isto ime napisano dva puta uzima se jednom', () => {
+    const { fields } = parseShipmentText('Afan Kulaglic Afan Kulaglic Brace Krso 15 Vogosca 062574122');
+    expect(fields.name).toBe('Afan Kulaglic');
+    expect(fields.street).toBe('Brace Krso 15');
+  });
+
+  it('ime ne završi kao ulica', () => {
+    const { fields } = parseShipmentText('Afan Kulaglic Brace Krso 15 Vogosca 062574122');
+    expect(fields.street.toLowerCase()).not.toContain('afan');
+    expect(fields.street).toBe('Brace Krso 15');
+  });
+
+  it('poštanski broj u tekstu daje grad iz tabele', () => {
+    const { fields } = parseShipmentText('Afan Kulaglic Brace Krso 15 71320 062574122');
+    expect(fields.postalCode).toBe('71320');
+    expect(fields.city.toLowerCase()).toContain('vogo');
+  });
+});
