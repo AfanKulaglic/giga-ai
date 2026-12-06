@@ -5,9 +5,11 @@ import Link from 'next/link';
 import {
   AlertTriangle,
   Calculator as CalculatorIcon,
+  Check,
   ChevronDown,
   ClipboardList,
   Package,
+  PackageX,
   Plus,
   RefreshCw,
   ShoppingCart,
@@ -22,6 +24,17 @@ import { isAvailable } from '@/lib/domain/productVariants';
 import { Badge, Button, Card, EmptyState, Input } from '@/components/ui/primitives';
 import { formatMoney } from '@/lib/domain/money';
 import { cn } from '@/lib/utils';
+import type { Product } from '@/lib/domain/types';
+
+/** Isto kao na stranici Proizvodi: tekst, boja i ikone su identicni. */
+const stockOf = (product: Product | undefined) => {
+  const status = product?.availability?.status;
+  const quantity = product?.availability?.quantity;
+  const kom = typeof quantity === 'number' && quantity > 0 ? ` · ${quantity} kom` : '';
+  if (status === 'in_stock') return { label: `Na stanju${kom}`, tone: 'green' as const };
+  if (status === 'out_of_stock') return { label: 'Nema', tone: 'red' as const };
+  return { label: 'Nije potvrđeno', tone: 'amber' as const };
+};
 
 function Section({
   title,
@@ -155,7 +168,7 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
               const product = entry?.product;
               const weightKg = entry?.additional?.weightKg ?? null;
               const delivery = settings ? deliveryForWeight(weightKg, settings.calculator) : null;
-              const available = product ? isAvailable(product) : null;
+              const stock = stockOf(product);
               const total =
                 typeof p.unitPrice === 'number' && delivery ? p.unitPrice + delivery.amount : null;
               const dims = entry?.additional?.dimensionsCm ?? null;
@@ -199,9 +212,10 @@ export function ContextRail({ onOpenOrder }: { onOpenOrder: () => void }) {
                     <div className="flex min-w-0 flex-1 flex-col">
                       <div className="flex items-start gap-1.5">
                         <p className="line-clamp-2 flex-1 text-[12px] font-medium leading-[1.25]">{p.name}</p>
-                        {available !== null ? (
-                          <Badge tone={available ? 'green' : 'red'} className="mt-0.5 shrink-0">
-                            {available ? 'na stanju' : 'nema'}
+                        {product ? (
+                          <Badge tone={stock.tone} className="mt-0.5 shrink-0">
+                            {stock.tone === 'green' ? <Check className="h-3 w-3" /> : <PackageX className="h-3 w-3" />}
+                            {stock.label}
                           </Badge>
                         ) : null}
                       </div>
