@@ -210,3 +210,35 @@ export function postalCodesPromptBlock(matches: PlaceInText[]): string {
   return `POŠTANSKI BROJEVI IZ SISTEMSKE BAZE (tačni, koristi isključivo ove; nikad ne izmišljaj broj):
 ${lines.join('\n')}`;
 }
+
+/**
+ * Prepoznaje JEDNU riječ kao naziv mjesta iz tabele (i u padežu).
+ *
+ * Striktno: poredi se korijen naziva, a razlika u dužini smije biti najviše
+ * dva slova. Tako „Janja"/„Janji" prolazi, ali „Karadžića" ne prolazi kao
+ * mjesto „Karadže" — takva greška je miješala ulicu sa gradom.
+ */
+export function matchPlaceWord(word: string): PostalMatch | null {
+  const token = normalizePlace(word);
+  if (token.length < 3) return null;
+  let best: { entry: PostalEntry; exact: boolean; distance: number } | null = null;
+  for (const entry of ENTRIES) {
+    const place = normalizePlace(entry.place);
+    const exact = place === token;
+    const stem = place.replace(/[aeiou]$/, '');
+    const tokenStem = token.replace(/[aeiou]$/, '');
+    const sameStem = stem.length >= 3 && tokenStem.startsWith(stem);
+    const distance = Math.abs(token.length - place.length);
+    if (!exact && !(sameStem && distance <= 2)) continue;
+    const candidate = { entry, exact, distance };
+    if (!best || (candidate.exact && !best.exact) || (candidate.exact === best.exact && candidate.distance < best.distance)) {
+      best = candidate;
+    }
+  }
+  if (!best) return null;
+  return {
+    ...best.entry,
+    exact: best.exact,
+    post: POST_BY_CODE.get(best.entry.code) ?? null,
+  };
+}

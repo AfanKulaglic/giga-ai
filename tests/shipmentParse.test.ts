@@ -71,6 +71,17 @@ describe('parser za novu pošiljku', () => {
   });
 });
 
+describe('grad se ne smije izmisliti iz ulice', () => {
+  it('„Vuka Karadžića 1 Janja" daje Janju, ne Karadže', () => {
+    const { fields } = parseShipmentText('Alen Brkic Vuka Karadžića 1 Janja 069456789');
+    expect(fields.city).toBe('Janja');
+    expect(fields.postalCode).toBe('76316');
+    expect(fields.street).toBe('Vuka Karadžića 1');
+    expect(fields.name).toBe('Alen Brkic');
+    expect(fields.phone).toBe('069456789');
+  });
+});
+
 describe('varijante za provjeru ulice', () => {
   it('nudi više podjela ime/ulica za provjeru', () => {
     const { variants } = parseShipmentText('Afan Kulaglic Mustafa Mujezinovic Brace Krso 15 Vogosca 062574122');

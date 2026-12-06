@@ -1,4 +1,4 @@
-import { findPostalCodesInText, lookupPostalCodes } from './postalCodes';
+import { lookupPostalCodes, matchPlaceWord } from './postalCodes';
 import { isUsableOrderPhone, normalizeOrderPhone } from './phone';
 
 export interface ShipmentFields {
@@ -108,16 +108,32 @@ export function parseShipmentText(raw: string): ShipmentParseResult {
     rest = rest.replace(explicitPostal, ' ');
   }
 
-  // 3) Grad iz naziva mjesta (i u padežu, npr. „u Vogošći").
-  const places = findPostalCodesInText(rest, 3);
-  const postalCandidates = places.map((place) => ({ code: place.code, place: place.place }));
-  const cityWords = new Set(places.flatMap((place) => place.place.split(/\s+/).map(flat)));
-  if (!fields.city && places[0]) {
-    fields.city = places[0].place;
-    fields.postalCode = places[0].code;
+  // 3) Grad: samo CIJELA riječ iz tabele pošta, nikad komad ulice.
+  const words = rest.split(/\s+/).map(cleanToken).filter(Boolean);
+  const houseNumberNext = (index: number) => /^\d{1,4}(\/\d{1,3})?[a-zA-Z]?$/.test(words[index + 1] ?? '');
+  const postalCandidates: { code: string; place: string }[] = [];
+  let cityIndex = -1;
+  for (let index = 0; index < words.length; index += 1) {
+    const token = words[index]!;
+    if (!/^[A-Za-zŠĐČĆŽšđčćž.']{3,}$/.test(token)) continue;
+    // Riječ ispred kućnog broja je dio ulice, ne grad.
+    if (houseNumberNext(index)) continue;
+    const match = matchPlaceWord(token);
+    if (!match) continue;
+    if (!postalCandidates.some((entry) => entry.code === match.code)) {
+      postalCandidates.push({ code: match.code, place: match.place });
+    }
+    cityIndex = index;
   }
-  for (const place of places) {
-    rest = rest.replace(new RegExp(place.mentioned, 'gi'), ' ');
+  const cityWords = new Set(
+    (cityIndex >= 0 ? [words[cityIndex]!] : []).map(flat),
+  );
+  if (!fields.city && cityIndex >= 0) {
+    const token = words[cityIndex]!;
+    const match = matchPlaceWord(token)!;
+    fields.city = match.place;
+    fields.postalCode = match.code;
+    rest = words.filter((_, index) => index !== cityIndex).join(' ');
   }
 
   const tokens = rest
